@@ -647,6 +647,23 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
         }
     } else if (journal.operationType === 'remove') {
         const restoreOriginals = journal.restoreOriginals === true;
+        let preserveBackupDirs = false;
+        const verifyAndPreserveOriginalBackup = async file => {
+            if (!restoreOriginals || typeof file.originalBackup !== 'string') return;
+            const backupPath = path.resolve(file.originalBackup);
+            const backupParent = path.dirname(backupPath);
+            if (path.basename(backupPath).toLowerCase() !== file.fileName.toLowerCase() ||
+                !backupDirs.some(dir => dir.toLowerCase() === backupParent.toLowerCase())) {
+                throw new Error(`Original backup path for ${file.fileName} is invalid.`);
+            }
+            const stat = await fs.promises.lstat(backupPath);
+            if (!stat.isFile() || stat.isSymbolicLink() ||
+                typeof file.originalSha256 !== 'string' ||
+                (await sha256File(backupPath)).toLowerCase() !== file.originalSha256.toLowerCase()) {
+                throw new Error(`Original backup for ${file.fileName} failed hash verification.`);
+            }
+            preserveBackupDirs = true;
+        };
         for (const file of [...journal.files].reverse()) {
             const finalPath = path.join(expectedTarget, file.fileName);
             let exists = false;
@@ -656,9 +673,15 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
                 if (stat.isFile() && !stat.isSymbolicLink()) {
                     exists = true;
                     currentHash = (await sha256File(finalPath)).toLowerCase();
+                } else {
+                    await verifyAndPreserveOriginalBackup(file);
+                    continue;
                 }
             } catch (error) { if (error.code !== 'ENOENT') throw error; }
-            if (!exists) continue;
+            if (!exists) {
+                await verifyAndPreserveOriginalBackup(file);
+                continue;
+            }
             if (restoreOriginals && typeof file.originalSha256 === 'string' &&
                 currentHash === file.originalSha256.toLowerCase()) {
                 // Файл уже является оригиналом (в том числе если его хеш совпал с packageSha256).
@@ -666,9 +689,11 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
             }
             if (typeof file.packageSha256 === 'string' && currentHash === file.packageSha256.toLowerCase()) {
                 await fs.promises.rm(finalPath, { force: true });
+                await verifyAndPreserveOriginalBackup(file);
                 continue;
             }
-            // Неизвестный или изменённый файл сохраняем без изменений.
+            // Неизвестный или изменённый файл сохраняем без изменений вместе с проверенным backup.
+            await verifyAndPreserveOriginalBackup(file);
         }
         const registry = await readInstallRegistry();
         const currentRecord = registry.packages[journal.packageId];
@@ -692,8 +717,13 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
     if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
     const expectedStaging = path.join(expectedTarget, `.tempest-staging-${journal.id}`);
     await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
-    for (const dir of backupDirs) {
-        await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (journal.operationType !== 'remove' || !preserveBackupDirs) {
+        for (const dir of backupDirs) {
+            await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+        }
+    } else {
+        journal.recoveryNote += ' Проверенные исходные резервные копии сохранены, поскольку их нельзя безопасно применить к новой версии Dota 2.';
+        await writeJournal(journalPath, journal);
     }
 }
 async function recoverTransactions() {
