@@ -22,6 +22,7 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
         document.querySelectorAll('nav a').forEach(item => item.classList.remove('active'));
         link.classList.add('active');
         if (pageName === 'optimizer') loadCatalog();
+        if (pageName === 'statistics') loadStatistics();
     });
 }
 
@@ -268,6 +269,113 @@ if (checkVersionButton) checkVersionButton.addEventListener('click', async () =>
     if (!result?.success) setLauncherStatus(result?.message || 'Не удалось проверить версию игры.');
     else setLauncherStatus('Версия Dota 2 успешно проверена.', true);
 });
+
+// PLAYER STATISTICS
+let statisticsRequestRunning = false;
+function setStatisticsStatus(message, isError = false) {
+    const el = $('statisticsStatus');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.toggle('error', Boolean(isError));
+}
+function makeStatisticsRow(title, detail, resultClass = '') {
+    const row = document.createElement('div');
+    row.className = 'statistics-row';
+    const heading = document.createElement('strong');
+    heading.textContent = title;
+    const description = document.createElement('small');
+    description.textContent = detail;
+    if (resultClass) description.classList.add(resultClass);
+    row.append(heading, description);
+    return row;
+}
+function renderStatistics(data) {
+    if (!data?.connected) {
+        setStatisticsStatus('Профиль не подключён. Введи SteamID64 или ссылку на числовой Steam-профиль.');
+        $('statisticsProfile').hidden = true;
+        setDisabled('refreshStatistics', true);
+        setDisabled('disconnectSteamProfile', true);
+        for (const id of ['statMatches','statWins','statLosses','statWinrate']) setText(id, '—');
+        $('statisticsHeroes').replaceChildren(makeStatisticsRow('Нет данных', 'Сначала подключи Steam-профиль.'));
+        $('statisticsMatches').replaceChildren(makeStatisticsRow('Нет данных', 'Сначала подключи Steam-профиль.'));
+        return;
+    }
+    const profile = data.profile || {};
+    $('statisticsProfile').hidden = false;
+    setText('statisticsPlayerName', profile.personaname || 'Steam-пользователь');
+    setText('statisticsSteamId', `SteamID64: ${profile.steamid64 || 'неизвестен'}`);
+    setDisabled('refreshStatistics', false);
+    setDisabled('disconnectSteamProfile', false);
+    const totals = data.totals || {};
+    setText('statMatches', Number(totals.matches || 0).toLocaleString('ru-RU'));
+    setText('statWins', Number(totals.wins || 0).toLocaleString('ru-RU'));
+    setText('statLosses', Number(totals.losses || 0).toLocaleString('ru-RU'));
+    setText('statWinrate', `${Number(totals.winrate || 0).toLocaleString('ru-RU')}%`);
+    const heroes = $('statisticsHeroes');
+    heroes.replaceChildren();
+    if (!Array.isArray(data.topHeroes) || !data.topHeroes.length) heroes.append(makeStatisticsRow('Нет данных', 'OpenDota пока не получила историю матчей.'));
+    else data.topHeroes.forEach((hero, index) => heroes.append(makeStatisticsRow(
+        `#${index + 1}  ${hero.name}`,
+        `${hero.games} матчей · ${hero.wins} побед · винрейт ${hero.winrate}%`
+    )));
+    const matches = $('statisticsMatches');
+    matches.replaceChildren();
+    if (!Array.isArray(data.recentMatches) || !data.recentMatches.length) matches.append(makeStatisticsRow('Нет данных', 'Последние матчи не найдены.'));
+    else data.recentMatches.forEach(match => {
+        const date = match.startTime ? new Date(match.startTime * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Дата неизвестна';
+        const minutes = Math.floor((match.duration || 0) / 60);
+        const seconds = String((match.duration || 0) % 60).padStart(2, '0');
+        const result = match.won === null ? 'Результат неизвестен' : match.won ? 'Победа' : 'Поражение';
+        const detail = `${date} · ${minutes}:${seconds} · ${match.kills}/${match.deaths}/${match.assists} · GPM ${match.gpm}`;
+        matches.append(makeStatisticsRow(`${match.hero} — ${result}`, detail, match.won === null ? '' : match.won ? 'win' : 'loss'));
+    });
+    setStatisticsStatus(`Статистика загружена · ${Number(data.recentMatches?.length || 0)} последних матчей отображено.`);
+}
+async function loadStatistics() {
+    if (statisticsRequestRunning) return;
+    statisticsRequestRunning = true;
+    setStatisticsStatus('Загружаем статистику из OpenDota...');
+    try {
+        const data = await window.tempest.getStatistics();
+        if (!data?.success) throw new Error(data?.message || 'Не удалось получить статистику.');
+        renderStatistics(data);
+    } catch (error) {
+        console.error('Ошибка загрузки статистики:', error);
+        setStatisticsStatus(errorMessage(error, 'Не удалось загрузить статистику.'), true);
+    } finally { statisticsRequestRunning = false; }
+}
+async function connectSteamProfile() {
+    const input = $('steamProfileInput');
+    const value = input?.value.trim();
+    if (!value) { setStatisticsStatus('Введи SteamID64 или ссылку на числовой Steam-профиль.', true); return; }
+    const button = $('connectSteamProfile');
+    if (button) { button.disabled = true; button.textContent = 'Проверяем...'; }
+    setStatisticsStatus('Проверяем Steam-профиль через OpenDota...');
+    try {
+        const result = await window.tempest.connectSteamProfile(value);
+        if (!result?.success) throw new Error(result?.message || 'Не удалось подключить профиль.');
+        if (input) input.value = '';
+        setStatisticsStatus(`Профиль ${result.profile?.personaname || ''} подключён. Загружаем статистику...`);
+        await loadStatistics();
+    } catch (error) {
+        console.error('Ошибка подключения Steam-профиля:', error);
+        setStatisticsStatus(errorMessage(error, 'Не удалось подключить Steam-профиль.'), true);
+    } finally { if (button) { button.disabled = false; button.textContent = 'Подключить'; } }
+}
+async function disconnectSteamProfile() {
+    const button = $('disconnectSteamProfile');
+    if (button) button.disabled = true;
+    try {
+        await window.tempest.disconnectSteamProfile();
+        renderStatistics({ connected: false });
+        setStatisticsStatus('Steam-профиль отключён.');
+    } catch (error) { setStatisticsStatus(errorMessage(error, 'Не удалось отключить профиль.'), true); }
+    finally { if (button) button.disabled = false; }
+}
+$('connectSteamProfile')?.addEventListener('click', connectSteamProfile);
+$('steamProfileInput')?.addEventListener('keydown', event => { if (event.key === 'Enter') connectSteamProfile(); });
+$('refreshStatistics')?.addEventListener('click', loadStatistics);
+$('disconnectSteamProfile')?.addEventListener('click', disconnectSteamProfile);
 
 // INITIALIZATION
 setDisabled('launchDota', true);
