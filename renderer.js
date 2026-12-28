@@ -135,8 +135,8 @@ async function runPackageAction(pkg, card, action) {
     const install = card.querySelector('[data-action="install"]'), remove = card.querySelector('[data-action="remove"]');
     const status = card.querySelector('[data-role="package-status"]');
     install.disabled = true; remove.disabled = true;
-    install.textContent = action === 'install' ? 'Установка...' : 'Скачать и установить';
-    remove.textContent = action === 'remove' ? 'Удаление...' : 'Удалить';
+    install.textContent = action === 'install' ? 'Установка...' : 'Установить высокую оптимизацию';
+    remove.textContent = action === 'remove' ? 'Удаление...' : 'Удалить оптимизацию';
     try {
         status.textContent = action === 'install' ? 'Подготовка и проверка файлов пакета...' : 'Проверка файлов и безопасное удаление...';
         const result = action === 'install' ? await window.tempest.downloadPackage(pkg.id) : await window.tempest.removePackage(pkg.id);
@@ -173,7 +173,7 @@ function renderPackages(packages) {
         status.dataset.role = 'package-status';
         const actions = document.createElement('div'); actions.className = 'package-actions';
         const install = document.createElement('button'); install.className = 'primary-button'; install.dataset.action = 'install'; install.textContent = valid ? 'Проверка...' : 'Некорректный пакет'; install.disabled = true;
-        const remove = document.createElement('button'); remove.className = 'secondary-button'; remove.dataset.action = 'remove'; remove.textContent = 'Удалить'; remove.hidden = true; remove.disabled = true;
+        const remove = document.createElement('button'); remove.className = 'secondary-button'; remove.dataset.action = 'remove'; remove.textContent = 'Удалить оптимизацию'; remove.hidden = true; remove.disabled = true;
         if (valid) { install.addEventListener('click', () => runPackageAction(pkg, card, 'install')); remove.addEventListener('click', () => runPackageAction(pkg, card, 'remove')); }
         actions.append(install, remove); card.append(heading, description, details, status, actions); container.appendChild(card);
         if (valid) refreshPackageStatus(pkg, card);
