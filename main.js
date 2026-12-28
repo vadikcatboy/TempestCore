@@ -1091,7 +1091,9 @@ async function removePackageBundle(id) {
                 }
                 if (journalFile.movedCurrent) {
                     const rollbackPath = path.join(rollbackDirectory, action.fileName);
-                    if (fs.existsSync(rollbackPath)) { if (fs.existsSync(action.currentPath)) throw new Error('путь занят при возврате файла'); await fs.promises.rename(rollbackPath, action.currentPath); }
+                    if (!fs.existsSync(rollbackPath)) throw new Error('не найдена rollback-копия перемещённого файла');
+                    if (fs.existsSync(action.currentPath)) throw new Error('путь занят при возврате файла');
+                    await fs.promises.rename(rollbackPath, action.currentPath);
                 }
             } catch (rollbackError) { failed = true; errors.push(`${action.fileName}: ${rollbackError.message}`); }
         }
