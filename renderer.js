@@ -297,25 +297,16 @@ function createStatisticsHeroPortrait(source, alt, fallbackLabel, className) {
             : String(fallbackLabel || 'D').slice(0, 2).toUpperCase();
         return fallback;
     };
-    let url;
-    try {
-        url = new URL(source);
-        if (url.protocol !== 'https:' ||
-            url.hostname !== 'cdn.cloudflare.steamstatic.com' ||
-            !/^\/apps\/dota2\/images\/dota_react\/heroes\/[a-z0-9_]+\.png$/i.test(url.pathname)) {
-            return makeFallback();
-        }
-    } catch {
-        return makeFallback();
-    }
+    // Portrait bytes are fetched in the main process; renderer accepts only PNG data URLs.
+    if (typeof source !== 'string' || source.length > 700000 ||
+        !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(source)) return makeFallback();
     const image = document.createElement('img');
     image.className = className;
     image.alt = alt || 'Портрет героя';
     image.loading = 'lazy';
     image.decoding = 'async';
-    image.referrerPolicy = 'no-referrer';
     image.addEventListener('error', () => image.replaceWith(makeFallback()), { once: true });
-    image.src = url.href;
+    image.src = source;
     return image;
 }
 
@@ -330,7 +321,7 @@ function renderStatisticsHero(containerId, hero, rank) {
         container.appendChild(empty);
         return;
     }
-    const mark = createStatisticsHeroPortrait(hero.heroImage, hero.name, rank, 'statistics-hero-mark');
+    const mark = createStatisticsHeroPortrait(hero.heroPortrait, hero.name, rank, 'statistics-hero-mark');
     const copy = document.createElement('div');
     copy.className = 'statistics-hero-copy';
     const name = document.createElement('h3');
@@ -387,7 +378,7 @@ function createStatisticsMatchRow(match) {
     const heroCell = document.createElement('span');
     heroCell.className = 'statistics-match-cell statistics-match-hero-cell';
     heroCell.append(
-        createStatisticsHeroPortrait(match.heroImage, match.hero, match.hero, 'statistics-match-hero-portrait'),
+        createStatisticsHeroPortrait(match.heroPortrait, match.hero, match.hero, 'statistics-match-hero-portrait'),
         Object.assign(document.createElement('strong'), {
             className: 'statistics-match-hero-name',
             textContent: match.hero || 'Неизвестный герой'

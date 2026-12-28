@@ -335,9 +335,11 @@ registerIpcHandler('system:getInfo', async () => {
 const STEAM_ID64_BASE = 76561197960265728n;
 const OPENDOTA_API = 'https://api.opendota.com/api';
 const OPENDOTA_HOSTS = new Set(['api.opendota.com']);
+const DOTA_HERO_IMAGE_HOSTS = new Set(['cdn.cloudflare.steamstatic.com']);
 const STATISTICS_PROFILE_PATH = () => path.join(USER_DATA, 'statistics-profile.json');
 let cachedDotaHeroes = null;
 let cachedDotaHeroImages = null;
+const HERO_PORTRAIT_DATA_CACHE = new Map();
 let cachedDotaHeroesAt = 0;
 
 function parseSteamAccountId(input) {
@@ -436,6 +438,52 @@ function cacheDotaHeroData(list) {
     cachedDotaHeroesAt = Date.now();
 }
 
+async function fetchHeroPortraitData(imageUrl) {
+    let url;
+    try { url = new URL(imageUrl); } catch { return null; }
+    if (url.protocol !== 'https:' || !DOTA_HERO_IMAGE_HOSTS.has(url.hostname) ||
+        url.port || url.username || url.password ||
+        !/^\/apps\/dota2\/images\/dota_react\/heroes\/[a-z0-9_]+\.png$/i.test(url.pathname)) return null;
+    const cacheKey = url.href;
+    if (HERO_PORTRAIT_DATA_CACHE.has(cacheKey)) return HERO_PORTRAIT_DATA_CACHE.get(cacheKey);
+    const pending = (async () => {
+        try {
+            const response = await fetchWithRedirects(url.href, {
+                signal: AbortSignal.timeout(15000),
+                headers: { Accept: 'image/png', 'User-Agent': 'TempestCore/0.2.0' }
+            }, 2, DOTA_HERO_IMAGE_HOSTS);
+            if (!response.ok || new URL(response.url).hostname !== 'cdn.cloudflare.steamstatic.com' ||
+                !/^image\/png(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+                await response.body?.cancel().catch(() => {});
+                return null;
+            }
+            const bytes = await readResponseLimited(response, 512 * 1024);
+            const pngSignature = Buffer.from([137,80,78,71,13,10,26,10]);
+            if (bytes.length < 32 || !bytes.subarray(0,8).equals(pngSignature)) return null;
+            return `data:image/png;base64,${bytes.toString('base64')}`;
+        } catch (error) {
+            console.warn('Не удалось загрузить портрет героя:', error?.message || error);
+            return null;
+        }
+    })();
+    HERO_PORTRAIT_DATA_CACHE.set(cacheKey,pending);
+    if (HERO_PORTRAIT_DATA_CACHE.size>256) {
+        const first=HERO_PORTRAIT_DATA_CACHE.keys().next().value;
+        if(first!==undefined && first!==cacheKey) HERO_PORTRAIT_DATA_CACHE.delete(first);
+    }
+    return pending;
+}
+async function attachStatisticsHeroPortraits(entries) {
+    const list=Array.isArray(entries)?entries:[];
+    const urls=[...new Set(list.map(entry=>entry?.heroImage).filter(Boolean))];
+    const pairs=await Promise.all(urls.map(async url=>[url,await fetchHeroPortraitData(url)]));
+    const byUrl=new Map(pairs);
+    return list.map(entry=>{
+        const {heroImage,...safeEntry}=entry;
+        return {...safeEntry,heroPortrait:heroImage?byUrl.get(heroImage)||null:null};
+    });
+}
+
 function mapStatisticsMatches(matches, heroNames, heroImages) {
     return matches.map(match => ({
         matchId: String(match.match_id || ''), playerSlot: Number(match.player_slot),
@@ -503,13 +551,16 @@ registerIpcHandler('statistics:getData', async () => {
         }
     }
     const totalWins = Number(wl.win) || 0, totalLosses = Number(wl.lose) || 0;
-    const topHeroes = heroes.slice().sort((a,b) => (Number(b.games)||0) - (Number(a.games)||0)).slice(0, 3).map(hero => ({
+    const topHeroesRaw = heroes.slice().sort((a,b) => (Number(b.games)||0) - (Number(a.games)||0)).slice(0, 3).map(hero => ({
         id: Number(hero.hero_id), name: heroNames?.[hero.hero_id] || `Герой #${hero.hero_id}`,
         heroImage: heroImages?.[hero.hero_id] || null,
         games: Number(hero.games) || 0, wins: Number(hero.win) || 0,
         winrate: Number(hero.games) > 0 ? Math.round(Number(hero.win) / Number(hero.games) * 1000) / 10 : 0
     }));
-    const recentMatches = mapStatisticsMatches(matches, heroNames, heroImages);
+    const [topHeroes, recentMatches] = await Promise.all([
+        attachStatisticsHeroPortraits(topHeroesRaw),
+        attachStatisticsHeroPortraits(mapStatisticsMatches(matches, heroNames, heroImages))
+    ]);
     return {
         success: true, connected: true, profile: saved.profile,
         totals: { wins: totalWins, losses: totalLosses, matches: totalWins + totalLosses,
@@ -535,7 +586,9 @@ registerIpcHandler('statistics:getMatches', async (_event, input) => {
             heroImages = cachedDotaHeroImages;
         }
     }
-    return { success: true, offset, matches: mapStatisticsMatches(matches, heroNames, heroImages), hasMoreMatches: matches.length === STATISTICS_HISTORY_PAGE_SIZE };
+    const mappedMatches = mapStatisticsMatches(matches, heroNames, heroImages);
+    const hydratedMatches = await attachStatisticsHeroPortraits(mappedMatches);
+    return { success: true, offset, matches: hydratedMatches, hasMoreMatches: matches.length === STATISTICS_HISTORY_PAGE_SIZE };
 });
 registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
     const saved = await readStatisticsProfile();
