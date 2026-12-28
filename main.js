@@ -520,27 +520,65 @@ async function ensureNoPendingTransactions() {
     const still = await listPendingJournals();
     if (still.length) throw new Error('Есть незавершённые операции восстановления. Закройте Dota 2 и перезапустите TempestCore.');
 }
-async function recoverStaleJournal(journal, journalPath, currentVersion, expectedTarget, rollbackDirectory) {
-    const backupRoot = path.resolve(USER_DATA, 'backups', journal.packageId);
-    const backupDirs = new Set();
-    const collectBackupDir = candidate => {
-        if (typeof candidate !== 'string') return;
-        const dir = path.resolve(path.dirname(candidate));
-        if (isInsideDirectory(backupRoot, dir) && dir.toLowerCase() !== backupRoot.toLowerCase()) backupDirs.add(dir);
-    };
-    if (typeof journal.backupDirectory === 'string') {
-        const dir = path.resolve(journal.backupDirectory);
-        if (isInsideDirectory(backupRoot, dir) && dir.toLowerCase() !== backupRoot.toLowerCase()) backupDirs.add(dir);
-    }
-    if (Array.isArray(journal.files)) {
-        for (const file of journal.files) {
-            if (isPlainObject(file) && typeof file.originalBackup === 'string') collectBackupDir(file.originalBackup);
+function validateJournalFiles(journal) {
+    if (!Array.isArray(journal.files)) throw new Error('В журнале отсутствует список файлов.');
+    const seen = new Set();
+    for (const file of journal.files) {
+        if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) {
+            throw new Error('Недопустимое имя файла в журнале.');
         }
+        if (seen.has(file.fileName)) throw new Error('Повторяющиеся файлы в журнале.');
+        seen.add(file.fileName);
+        if (file.sha256 !== undefined && file.sha256 !== null && (typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.sha256))) {
+            throw new Error('Некорректный SHA-256 файла в журнале.');
+        }
+        if (file.packageSha256 !== undefined && file.packageSha256 !== null && (typeof file.packageSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.packageSha256))) {
+            throw new Error('Некорректный packageSha256 в журнале.');
+        }
+        if (file.originalSha256 !== undefined && file.originalSha256 !== null && (typeof file.originalSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.originalSha256))) {
+            throw new Error('Некорректный originalSha256 в журнале.');
+        }
+        if (file.originalBackup !== undefined && file.originalBackup !== null && typeof file.originalBackup !== 'string') {
+            throw new Error('Некорректный originalBackup в журнале.');
+        }
+    }
+    const dirs = [...seen].filter(name => /_dir\.vpk$/i.test(name));
+    if (dirs.length !== 1) throw new Error('В журнале должен быть ровно один VPK-индекс.');
+}
+async function resolveSafeBackupDir(candidate, packageId) {
+    if (typeof candidate !== 'string') return null;
+    const backupRoot = path.resolve(USER_DATA, 'backups', packageId);
+    const dir = path.resolve(candidate);
+    if (!isInsideDirectory(backupRoot, dir) || dir.toLowerCase() === backupRoot.toLowerCase()) return null;
+    const rel = path.relative(backupRoot, dir);
+    if (!rel || rel === '.' || rel.includes(path.sep)) return null;
+    try {
+        const stat = await fs.promises.lstat(dir);
+        if (!stat.isDirectory() || stat.isSymbolicLink()) return null;
+        const realBackupRoot = await fs.promises.realpath(backupRoot).catch(() => null);
+        if (!realBackupRoot) return null;
+        const realDir = await fs.promises.realpath(dir);
+        if (!isInsideDirectory(realBackupRoot, realDir)) return null;
+        if (realDir.toLowerCase() !== dir.toLowerCase()) return null;
+        return dir;
+    } catch { return null; }
+}
+async function recoverStaleJournal(journal, journalPath, currentVersion, expectedTarget, rollbackDirectory) {
+    const backupCandidates = new Set();
+    if (typeof journal.backupDirectory === 'string') backupCandidates.add(journal.backupDirectory);
+    for (const file of journal.files) {
+        if (isPlainObject(file) && typeof file.originalBackup === 'string') {
+            backupCandidates.add(path.dirname(file.originalBackup));
+        }
+    }
+    const backupDirs = [];
+    for (const candidate of backupCandidates) {
+        const safe = await resolveSafeBackupDir(candidate, journal.packageId);
+        if (safe) backupDirs.push(safe);
     }
 
     if (journal.operationType === 'install') {
         for (const file of [...journal.files].reverse()) {
-            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
             const finalPath = path.join(expectedTarget, file.fileName);
             try {
                 const stat = await fs.promises.lstat(finalPath);
@@ -554,13 +592,9 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
             delete registry.packages[journal.packageId];
             await saveInstallRegistry(registry);
         }
-        if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
-        const expectedStaging = path.join(expectedTarget, `.tempest-staging-${journal.id}`);
-        await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
     } else if (journal.operationType === 'remove') {
         const restoreOriginals = journal.restoreOriginals === true;
         for (const file of [...journal.files].reverse()) {
-            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
             const finalPath = path.join(expectedTarget, file.fileName);
             let exists = false;
             let currentHash = null;
@@ -573,18 +607,13 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
             } catch (error) { if (error.code !== 'ENOENT') throw error; }
             if (!exists) continue;
             if (typeof file.packageSha256 === 'string' && currentHash === file.packageSha256.toLowerCase()) {
-                // Наш мод от старой версии — удаляем.
                 await fs.promises.rm(finalPath, { force: true });
                 continue;
             }
             if (restoreOriginals && typeof file.originalSha256 === 'string' && currentHash === file.originalSha256.toLowerCase()) {
-                // Удаление успело восстановить старый оригинал; после смены ClientVersion
-                // он относится к предыдущей версии Dota — удаляем, чтобы Steam восстановил актуальный.
                 await fs.promises.rm(finalPath, { force: true });
             }
-            // Любой другой файл (новый файл Steam или неизвестный) не трогаем.
         }
-        if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
         const registry = await readInstallRegistry();
         if (Object.hasOwn(registry.packages, journal.packageId)) {
             delete registry.packages[journal.packageId];
@@ -594,14 +623,19 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
         throw new Error('Неизвестный тип транзакции для stale-recovery.');
     }
 
-    for (const dir of backupDirs) {
-        await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
-
+    // Фиксация результата до очистки данных, нужных для восстановления.
     journal.status = 'stale_recovered';
     journal.recoveredAt = new Date().toISOString();
     journal.recoveryNote = `ClientVersion изменилась (было ${journal.clientVersion}, стало ${currentVersion}); старые бэкапы не применялись.`;
     await writeJournal(journalPath, journal);
+
+    // Best-effort очистка после надёжной фиксации.
+    if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
+    const expectedStaging = path.join(expectedTarget, `.tempest-staging-${journal.id}`);
+    await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
+    for (const dir of backupDirs) {
+        await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
 }
 async function recoverTransactions() {
     const dir = path.join(USER_DATA, 'transactions');
@@ -629,6 +663,7 @@ async function recoverTransactions() {
             const expectedTarget = path.resolve(resolveInstallDirectory(journal.language));
             if (typeof journal.targetDirectory !== 'string' || path.resolve(journal.targetDirectory).toLowerCase() !== expectedTarget.toLowerCase()) throw new Error('Путь журнала не совпадает с текущей папкой языка Dota 2.');
             await assertSafeInstallDirectory(expectedTarget);
+            validateJournalFiles(journal);
 
             let rollbackDirectory = null;
             if (['installing', 'removing', 'rollback_failed'].includes(journal.status)) {
@@ -664,9 +699,8 @@ async function recoverTransactions() {
                 await fs.promises.rm(expectedStaging, { recursive: true, force: true });
                 await fs.promises.rm(expectedRollback, { recursive: true, force: true });
                 if (typeof journal.backupDirectory === 'string') {
-                    const backupRoot = path.resolve(USER_DATA, 'backups', journal.packageId);
-                    const backupDir = path.resolve(journal.backupDirectory);
-                    if (isInsideDirectory(backupRoot, backupDir) && backupDir !== backupRoot) await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+                    const safe = await resolveSafeBackupDir(journal.backupDirectory, journal.packageId);
+                    if (safe) await fs.promises.rm(safe, { recursive: true, force: true }).catch(() => {});
                 }
                 journal.status = 'rolled_back'; journal.recoveredAt = new Date().toISOString();
                 await writeJournal(journalPath, journal);
@@ -678,12 +712,10 @@ async function recoverTransactions() {
                 continue;
             }
 
-            if (!Array.isArray(journal.files)) throw new Error('В журнале отсутствует список файлов.');
             if (!rollbackDirectory) throw new Error('Отсутствует rollbackDirectory для recovery.');
 
             if (journal.operationType === 'install' || journal.status === 'installing') {
                 for (const file of [...journal.files].reverse()) {
-                    if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) throw new Error('Недопустимое имя файла в журнале.');
                     const finalPath = path.join(expectedTarget, file.fileName);
                     const rollbackPath = path.join(rollbackDirectory, file.fileName);
                     let rollbackExists = false;
@@ -710,18 +742,18 @@ async function recoverTransactions() {
                     delete registry.packages[journal.packageId];
                     await saveInstallRegistry(registry);
                 }
+                journal.status = 'recovered'; journal.recoveredAt = new Date().toISOString();
+                await writeJournal(journalPath, journal);
                 await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
                 const expectedStaging = path.join(expectedTarget, `.tempest-staging-${journal.id}`);
                 await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
                 if (typeof journal.backupDirectory === 'string') {
-                    const backupRoot = path.resolve(USER_DATA, 'backups', journal.packageId);
-                    const backupDir = path.resolve(journal.backupDirectory);
-                    if (isInsideDirectory(backupRoot, backupDir) && backupDir !== backupRoot) await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+                    const safe = await resolveSafeBackupDir(journal.backupDirectory, journal.packageId);
+                    if (safe) await fs.promises.rm(safe, { recursive: true, force: true }).catch(() => {});
                 }
             } else if (journal.operationType === 'remove') {
                 const restoreOriginals = journal.restoreOriginals === true;
                 for (const file of [...journal.files].reverse()) {
-                    if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) throw new Error('Недопустимое имя файла в журнале.');
                     const finalPath = path.join(expectedTarget, file.fileName);
                     const rollbackPath = path.join(rollbackDirectory, file.fileName);
                     let rollbackExists = false;
@@ -746,7 +778,6 @@ async function recoverTransactions() {
                         await fs.promises.rename(rollbackPath, finalPath);
                     }
                 }
-                await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
                 if (isPlainObject(journal.registryBackup) && journal.registryBackup.schema_version === 1 && isPlainObject(journal.registryBackup.packages)) {
                     const current = await readInstallRegistry();
                     const backupRecord = journal.registryBackup.packages[journal.packageId];
@@ -756,11 +787,12 @@ async function recoverTransactions() {
                         await saveInstallRegistry(current);
                     }
                 }
+                journal.status = 'recovered'; journal.recoveredAt = new Date().toISOString();
+                await writeJournal(journalPath, journal);
+                await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
             } else {
                 throw new Error('Неизвестный тип транзакции.');
             }
-            journal.status = 'recovered'; journal.recoveredAt = new Date().toISOString();
-            await writeJournal(journalPath, journal);
         } catch (error) {
             journal.status = 'rollback_failed'; journal.recoveryError = safeErrorMessage(error);
             await writeJournal(journalPath, journal).catch(() => {});
