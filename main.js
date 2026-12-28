@@ -340,6 +340,7 @@ const STATISTICS_PROFILE_PATH = () => path.join(USER_DATA, 'statistics-profile.j
 let cachedDotaHeroes = null;
 let cachedDotaHeroImages = null;
 const HERO_PORTRAIT_DATA_CACHE = new Map();
+const DOTA_ITEM_ICON_DATA_CACHE = new Map();
 let cachedDotaHeroesAt = 0;
 
 function parseSteamAccountId(input) {
@@ -485,6 +486,41 @@ async function attachStatisticsHeroPortraits(entries) {
     });
 }
 
+
+async function fetchDotaItemIconData(imagePath) {
+    if (typeof imagePath !== 'string' ||
+        !/^\/apps\/dota2\/images\/dota_react\/items\/[a-z0-9_]+\.png$/i.test(imagePath)) return null;
+    const url = `https://cdn.cloudflare.steamstatic.com${imagePath}`;
+    if (DOTA_ITEM_ICON_DATA_CACHE.has(url)) return DOTA_ITEM_ICON_DATA_CACHE.get(url);
+    const pending = (async () => {
+        try {
+            const response = await fetchWithRedirects(url, {
+                signal: AbortSignal.timeout(15000),
+                headers: { Accept: 'image/png', 'User-Agent': 'TempestCore/0.2.0' }
+            }, 2, DOTA_HERO_IMAGE_HOSTS);
+            if (!response.ok || new URL(response.url).hostname !== 'cdn.cloudflare.steamstatic.com' ||
+                !/^\/apps\/dota2\/images\/dota_react\/items\/[a-z0-9_]+\.png$/i.test(new URL(response.url).pathname) ||
+                !/^image\/png(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+                await response.body?.cancel().catch(() => {});
+                return null;
+            }
+            const bytes = await readResponseLimited(response, 512 * 1024);
+            const pngSignature = Buffer.from([137,80,78,71,13,10,26,10]);
+            if (bytes.length < 32 || !bytes.subarray(0,8).equals(pngSignature)) return null;
+            return `data:image/png;base64,${bytes.toString('base64')}`;
+        } catch (error) {
+            console.warn('Не удалось загрузить иконку предмета:', error?.message || error);
+            return null;
+        }
+    })();
+    DOTA_ITEM_ICON_DATA_CACHE.set(url, pending);
+    if (DOTA_ITEM_ICON_DATA_CACHE.size > 512) {
+        const first = DOTA_ITEM_ICON_DATA_CACHE.keys().next().value;
+        if (first !== undefined && first !== url) DOTA_ITEM_ICON_DATA_CACHE.delete(first);
+    }
+    return pending;
+}
+
 function mapStatisticsMatches(matches, heroNames, heroImages) {
     return matches.map(match => ({
         matchId: String(match.match_id || ''), playerSlot: Number(match.player_slot),
@@ -608,17 +644,23 @@ registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
         const key = String(value || '');
         const entry = constants.itemsById[Number(value)] || constants.itemsByKey[key];
         if (!entry) return { name: Number(value) > 0 ? `Предмет #${value}` : key.replace(/_/g, ' '), iconUrl: null };
-        const imagePath = typeof entry.img === 'string' ? entry.img.split('?')[0] : '';
-        const validImagePath = /^\/apps\/dota2\/images\/dota_react\/items\/[a-z0-9_]+\.png$/i.test(imagePath);
-        return { name: entry.name, iconUrl: validImagePath ? `https://cdn.cloudflare.steamstatic.com${imagePath}` : null };
+        const rawImagePath = typeof entry.img === 'string' ? entry.img.split('?')[0] : '';
+        const imagePath = /^\/apps\/dota2\/images\/dota_react\/items\/[a-z0-9_]+\.png$/i.test(rawImagePath)
+            ? rawImagePath : `/apps/dota2/images/dota_react/items/${entry.key}.png`;
+        return { name: entry.name, iconPath: imagePath };
     };
-    const finalItems = [];
+    const itemEntries = [];
     for (let slot = 0; slot < 6; slot++) {
         const itemId = Number(player[`item_${slot}`]) || 0;
-        if (itemId > 0) finalItems.push({ slot: slot + 1, ...getItem(itemId) });
+        if (itemId > 0) itemEntries.push({ slot: slot + 1, ...getItem(itemId) });
     }
+    const finalItems = await Promise.all(itemEntries.map(async item => ({
+        slot: item.slot,
+        name: item.name,
+        iconData: await fetchDotaItemIconData(item.iconPath)
+    })));
     const purchases = Array.isArray(player.purchase_log) ? player.purchase_log.slice(0, 200).map(entry => ({
-        time: Number(entry.time) || 0, ...getItem(entry.key), charges: Number(entry.charges) || 0
+        time: Number(entry.time) || 0, name: getItem(entry.key).name, charges: Number(entry.charges) || 0
     })) : [];
     const rawUpgrades = Array.isArray(player.ability_upgrades) && player.ability_upgrades.length
         ? player.ability_upgrades : Array.isArray(player.ability_upgrades_arr) ? player.ability_upgrades_arr : [];
