@@ -341,6 +341,9 @@ let cachedDotaHeroes = null;
 let cachedDotaHeroImages = null;
 const HERO_PORTRAIT_DATA_CACHE = new Map();
 const DOTA_ITEM_ICON_DATA_CACHE = new Map();
+const DOTA_ITEM_DATA_HOSTS = new Set(['www.dota2.com']);
+let cachedValveDotaItemsById = null;
+let cachedValveDotaItemsAt = 0;
 let cachedDotaHeroesAt = 0;
 
 function parseSteamAccountId(input) {
@@ -493,32 +496,77 @@ async function fetchDotaItemIconData(imagePath) {
     const url = `https://cdn.cloudflare.steamstatic.com${imagePath}`;
     if (DOTA_ITEM_ICON_DATA_CACHE.has(url)) return DOTA_ITEM_ICON_DATA_CACHE.get(url);
     const pending = (async () => {
-        try {
-            const response = await fetchWithRedirects(url, {
-                signal: AbortSignal.timeout(15000),
-                headers: { Accept: 'image/png', 'User-Agent': 'TempestCore/0.2.0' }
-            }, 2, DOTA_HERO_IMAGE_HOSTS);
-            if (!response.ok || new URL(response.url).hostname !== 'cdn.cloudflare.steamstatic.com' ||
-                !/^\/apps\/dota2\/images\/dota_react\/items\/[a-z0-9_]+\.png$/i.test(new URL(response.url).pathname) ||
-                !/^image\/png(?:;|$)/i.test(response.headers.get('content-type') || '')) {
-                await response.body?.cancel().catch(() => {});
-                return null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                const response = await fetchWithRedirects(url, {
+                    signal: AbortSignal.timeout(15000),
+                    headers: { Accept: 'image/png,image/*;q=0.9,*/*;q=0.8', 'User-Agent': 'TempestCore/0.2.0' }
+                }, 2, DOTA_HERO_IMAGE_HOSTS);
+                if (!response.ok || new URL(response.url).hostname !== 'cdn.cloudflare.steamstatic.com') {
+                    await response.body?.cancel().catch(() => {});
+                    continue;
+                }
+                const bytes = await readResponseLimited(response, 1024 * 1024);
+                const pngSignature = Buffer.from([137,80,78,71,13,10,26,10]);
+                if (bytes.length >= 32 && bytes.subarray(0,8).equals(pngSignature)) {
+                    return `data:image/png;base64,${bytes.toString('base64')}`;
+                }
+                if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+                    return `data:image/jpeg;base64,${bytes.toString('base64')}`;
+                }
+                if (bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') {
+                    return `data:image/webp;base64,${bytes.toString('base64')}`;
+                }
+            } catch (error) {
+                console.warn(`Не удалось загрузить иконку предмета (попытка ${attempt + 1}/2):`, error?.message || error);
             }
-            const bytes = await readResponseLimited(response, 512 * 1024);
-            const pngSignature = Buffer.from([137,80,78,71,13,10,26,10]);
-            if (bytes.length < 32 || !bytes.subarray(0,8).equals(pngSignature)) return null;
-            return `data:image/png;base64,${bytes.toString('base64')}`;
-        } catch (error) {
-            console.warn('Не удалось загрузить иконку предмета:', error?.message || error);
-            return null;
         }
+        return null;
     })();
     DOTA_ITEM_ICON_DATA_CACHE.set(url, pending);
-    if (DOTA_ITEM_ICON_DATA_CACHE.size > 512) {
-        const first = DOTA_ITEM_ICON_DATA_CACHE.keys().next().value;
-        if (first !== undefined && first !== url) DOTA_ITEM_ICON_DATA_CACHE.delete(first);
+    const data = await pending;
+    // Do not permanently cache failures: a later open can retry a temporary CDN error.
+    if (!data && DOTA_ITEM_ICON_DATA_CACHE.get(url) === pending) DOTA_ITEM_ICON_DATA_CACHE.delete(url);
+    return data;
+}
+
+async function getValveDotaItemsById() {
+    if (cachedValveDotaItemsById && Date.now() - cachedValveDotaItemsAt < 6 * 60 * 60 * 1000) {
+        return cachedValveDotaItemsById;
     }
-    return pending;
+    const url = 'https://www.dota2.com/datafeed/itemlist?language=english';
+    const response = await fetchWithRedirects(url, {
+        signal: AbortSignal.timeout(15000),
+        headers: { Accept: 'application/json', 'User-Agent': 'TempestCore/0.2.0' }
+    }, 2, DOTA_ITEM_DATA_HOSTS);
+    if (!response.ok || !DOTA_ITEM_DATA_HOSTS.has(new URL(response.url).hostname)) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error(`Официальный каталог Dota 2 вернул HTTP ${response.status}.`);
+    }
+    let payload;
+    try {
+        payload = JSON.parse((await readResponseLimited(response, 4 * 1024 * 1024)).toString('utf8'));
+    } catch (error) {
+        if (error instanceof SyntaxError) throw new Error('Официальный каталог Dota 2 вернул некорректные данные.');
+        throw error;
+    }
+    const source = payload?.result?.data?.itemabilities;
+    if (!Array.isArray(source)) throw new Error('Официальный каталог Dota 2 не содержит список предметов.');
+    const byId = Object.create(null);
+    for (const item of source) {
+        if (!isPlainObject(item)) continue;
+        const id = Number(item.id);
+        const rawName = typeof item.name === 'string' ? item.name : '';
+        const key = rawName.replace(/^item_/, '');
+        if (!Number.isSafeInteger(id) || id <= 0 || !/^[a-z0-9_]+$/i.test(key)) continue;
+        byId[id] = {
+            key,
+            name: String(item.name_loc || item.name_english_loc || key.replace(/_/g, ' '))
+        };
+    }
+    cachedValveDotaItemsById = byId;
+    cachedValveDotaItemsAt = Date.now();
+    return byId;
 }
 
 function mapStatisticsMatches(matches, heroNames, heroImages) {
@@ -640,13 +688,21 @@ registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
     const player = match.players.find(entry => Number(entry.account_id) === saved.account_id);
     if (!player) throw new Error('OpenDota не вернула данные этого игрока для выбранного матча.');
     const constants = await getStatisticsConstants();
+    let officialItemsById = Object.create(null);
+    try {
+        officialItemsById = await getValveDotaItemsById();
+    } catch (error) {
+        console.warn('Не удалось обновить официальный каталог предметов Dota 2:', error?.message || error);
+    }
     const getItem = value => {
         const key = String(value || '');
-        const entry = constants.itemsById[Number(value)] || constants.itemsByKey[key];
-        if (!entry) return { name: Number(value) > 0 ? `Предмет #${value}` : key.replace(/_/g, ' '), iconUrl: null };
+        const numericId = Number(value);
+        const entry = constants.itemsById[numericId] || constants.itemsByKey[key] || officialItemsById[numericId];
+        if (!entry) return { name: numericId > 0 ? `Предмет #${value}` : key.replace(/_/g, ' '), iconPath: null };
+        const itemKey = typeof entry.key === 'string' ? entry.key : key.replace(/^item_/, '');
         const rawImagePath = typeof entry.img === 'string' ? entry.img.split('?')[0] : '';
         const imagePath = /^\/apps\/dota2\/images\/dota_react\/items\/[a-z0-9_]+\.png$/i.test(rawImagePath)
-            ? rawImagePath : `/apps/dota2/images/dota_react/items/${entry.key}.png`;
+            ? rawImagePath : (itemKey ? `/apps/dota2/images/dota_react/items/${itemKey}.png` : null);
         return { name: entry.name, iconPath: imagePath };
     };
     const itemEntries = [];
