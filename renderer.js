@@ -593,10 +593,10 @@ function createStatisticsItemSection(title, entries, emptyMessage) {
             const card = document.createElement('div');
             card.className = 'statistics-item-card';
             card.title = entry.name || 'Предмет Dota 2';
-            if (typeof entry.iconUrl === 'string' && /^https:\/\/cdn\.cloudflare\.steamstatic\.com\/apps\/dota2\/images\/dota_react\/items\/[a-z0-9_]+(?:_lg)?\.png$/i.test(entry.iconUrl)) {
+            if (typeof entry.iconData === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(entry.iconData)) {
                 const image = document.createElement('img');
                 image.className = 'statistics-item-icon';
-                image.src = entry.iconUrl;
+                image.src = entry.iconData;
                 image.alt = entry.name || 'Предмет Dota 2';
                 image.loading = 'lazy';
                 image.addEventListener('error', () => {
