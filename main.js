@@ -607,15 +607,18 @@ registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
     const getItem = value => {
         const key = String(value || '');
         const entry = constants.itemsById[Number(value)] || constants.itemsByKey[key];
-        return entry ? entry.name : (Number(value) > 0 ? `Предмет #${value}` : key.replace(/_/g, ' '));
+        if (!entry) return { name: Number(value) > 0 ? `Предмет #${value}` : key.replace(/_/g, ' '), iconUrl: null };
+        const imagePath = typeof entry.img === 'string' && /^\/apps\/dota2\/images\/items\/[a-z0-9_]+(?:_lg)?\.png$/i.test(entry.img)
+            ? entry.img : `/apps/dota2/images/items/${entry.key}_lg.png`;
+        return { name: entry.name, iconUrl: `https://cdn.cloudflare.steamstatic.com${imagePath}` };
     };
     const finalItems = [];
     for (let slot = 0; slot < 6; slot++) {
         const itemId = Number(player[`item_${slot}`]) || 0;
-        if (itemId > 0) finalItems.push({ slot: slot + 1, name: getItem(itemId) });
+        if (itemId > 0) finalItems.push({ slot: slot + 1, ...getItem(itemId) });
     }
     const purchases = Array.isArray(player.purchase_log) ? player.purchase_log.slice(0, 200).map(entry => ({
-        time: Number(entry.time) || 0, name: getItem(entry.key), charges: Number(entry.charges) || 0
+        time: Number(entry.time) || 0, ...getItem(entry.key), charges: Number(entry.charges) || 0
     })) : [];
     const rawUpgrades = Array.isArray(player.ability_upgrades) && player.ability_upgrades.length
         ? player.ability_upgrades : Array.isArray(player.ability_upgrades_arr) ? player.ability_upgrades_arr : [];
