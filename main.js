@@ -25,7 +25,6 @@ let cachedNvidiaTimestamp = 0;
 let cachedNvidiaFailedAt = 0;
 let catalogMemory = null;
 const activePackageOperations = new Set();
-const hashCache = new Map();
 
 const INDEX_PATH = path.resolve(__dirname, 'index.html');
 const CATALOG_URL = 'https://raw.githubusercontent.com/vadikcatboy/TempestCore-Optimizations/main/manifest.json';
@@ -84,14 +83,6 @@ async function sha256File(filePath) {
         hash.update(chunk);
     }
     return hash.digest('hex');
-}
-async function sha256FileCached(filePath) {
-    const stat = await fs.promises.lstat(filePath);
-    const key = `${filePath}:${stat.size}:${stat.mtimeMs}`;
-    if (hashCache.has(key)) return hashCache.get(key);
-    const hash = await sha256File(filePath);
-    hashCache.set(key, hash);
-    return hash;
 }
 function isReservedWindowsName(id) {
     const base = id.split('.')[0].toLowerCase();
@@ -456,7 +447,19 @@ function validateRegistryRecord(id, record) {
         }
     }
     const indexes = [...seen].filter(name => /_dir\.vpk$/i.test(name));
-    if (indexes.length !== 1 || indexes[0].slice(0, 5).toLowerCase() !== record.slot.toLowerCase()) throw new Error('VPK-слот в реестре не совпадает с файлами пакета.');
+    if (indexes.length !== 1 || indexes[0].slice(0, 5).toLowerCase() !== record.slot.toLowerCase()) {
+        throw new Error('VPK-слот в реестре не совпадает с файлами пакета.');
+    }
+    const slotRegex = new RegExp(`^${record.slot}_(dir|[0-9]{3})\\.vpk$`, 'i');
+    const volumes = new Set();
+    for (const name of seen) {
+        if (!slotRegex.test(name)) throw new Error('Файл в реестре не соответствует VPK-слоту пакета.');
+        const m = name.match(/_(dir|([0-9]{3}))\.vpk$/i);
+        if (m && m[2] !== undefined) volumes.add(Number(m[2]));
+    }
+    if (volumes.size === 0) throw new Error('В VPK-bundle реестра отсутствует том данных.');
+    const maxVolume = Math.max(...volumes);
+    for (let i = 0; i <= maxVolume; i++) if (!volumes.has(i)) throw new Error('В VPK-bundle реестра отсутствует один из томов.');
 }
 async function getPackageStatus(pkg) {
     validatePackageId(pkg.id);
@@ -475,7 +478,7 @@ async function getPackageStatus(pkg) {
         try {
             const stat = await fs.promises.lstat(filePath);
             if (!stat.isFile() || stat.isSymbolicLink()) { modified++; continue; }
-            const hash = await sha256FileCached(filePath);
+            const hash = await sha256File(filePath);
             if (hash.toLowerCase() === file.sha256.toLowerCase()) matching++; else modified++;
         } catch (error) {
             if (error.code === 'ENOENT') missing++; else throw error;
@@ -517,13 +520,11 @@ async function ensureNoPendingTransactions() {
     const still = await listPendingJournals();
     if (still.length) throw new Error('Есть незавершённые операции восстановления. Закройте Dota 2 и перезапустите TempestCore.');
 }
-async function recoverStaleJournal(journal, journalPath, currentVersion) {
-    const target = path.resolve(journal.targetDirectory);
-    const rollbackDirectory = journal.rollbackDirectory ? path.resolve(journal.rollbackDirectory) : null;
+async function recoverStaleJournal(journal, journalPath, currentVersion, expectedTarget, rollbackDirectory) {
     if (journal.operationType === 'install') {
         for (const file of [...journal.files].reverse()) {
             if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
-            const finalPath = path.join(target, file.fileName);
+            const finalPath = path.join(expectedTarget, file.fileName);
             try {
                 const stat = await fs.promises.lstat(finalPath);
                 if (stat.isFile() && !stat.isSymbolicLink() && typeof file.sha256 === 'string' && (await sha256File(finalPath)).toLowerCase() === file.sha256.toLowerCase()) {
@@ -536,31 +537,35 @@ async function recoverStaleJournal(journal, journalPath, currentVersion) {
             delete registry.packages[journal.packageId];
             await saveInstallRegistry(registry);
         }
+        if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
+        const expectedStaging = path.join(expectedTarget, `.tempest-staging-${journal.id}`);
+        await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
+        if (typeof journal.backupDirectory === 'string') {
+            const backupRoot = path.resolve(USER_DATA, 'backups', journal.packageId);
+            const backupDir = path.resolve(journal.backupDirectory);
+            if (isInsideDirectory(backupRoot, backupDir) && backupDir !== backupRoot) await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+        }
     } else if (journal.operationType === 'remove') {
-        if (rollbackDirectory) {
-            for (const file of [...journal.files].reverse()) {
-                if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
-                const finalPath = path.join(target, file.fileName);
-                const rollbackPath = path.join(rollbackDirectory, file.fileName);
-                let rollbackExists = false;
-                try { const stat = await fs.promises.lstat(rollbackPath); if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Rollback-файл не является обычным файлом.'); rollbackExists = true; }
-                catch (error) { if (error.code !== 'ENOENT') throw error; }
-                if (rollbackExists) {
-                    try {
-                        const stat = await fs.promises.lstat(finalPath);
-                        if (stat.isFile() && !stat.isSymbolicLink() && typeof file.packageSha256 === 'string' && (await sha256File(finalPath)).toLowerCase() === file.packageSha256.toLowerCase()) {
-                            await fs.promises.rm(finalPath, { force: true });
-                        } else if (stat.isFile()) {
-                            throw new Error(`Путь ${file.fileName} занят файлом, не совпадающим с нашим; recovery остановлен.`);
-                        }
-                    } catch (error) { if (error.code !== 'ENOENT') throw error; }
-                    await fs.promises.rename(rollbackPath, finalPath);
+        for (const file of [...journal.files].reverse()) {
+            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
+            const finalPath = path.join(expectedTarget, file.fileName);
+            let exists = false;
+            let currentHash = null;
+            try {
+                const stat = await fs.promises.lstat(finalPath);
+                if (stat.isFile() && !stat.isSymbolicLink()) {
+                    exists = true;
+                    currentHash = (await sha256File(finalPath)).toLowerCase();
                 }
+            } catch (error) { if (error.code !== 'ENOENT') throw error; }
+            if (exists && typeof file.packageSha256 === 'string' && currentHash === file.packageSha256.toLowerCase()) {
+                await fs.promises.rm(finalPath, { force: true });
             }
         }
+        if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
         const registry = await readInstallRegistry();
-        if (!Object.hasOwn(registry.packages, journal.packageId) && journal.registryBackup?.packages?.[journal.packageId]) {
-            registry.packages[journal.packageId] = journal.registryBackup.packages[journal.packageId];
+        if (Object.hasOwn(registry.packages, journal.packageId)) {
+            delete registry.packages[journal.packageId];
             await saveInstallRegistry(registry);
         }
     } else {
@@ -597,6 +602,28 @@ async function recoverTransactions() {
             const expectedTarget = path.resolve(resolveInstallDirectory(journal.language));
             if (typeof journal.targetDirectory !== 'string' || path.resolve(journal.targetDirectory).toLowerCase() !== expectedTarget.toLowerCase()) throw new Error('Путь журнала не совпадает с текущей папкой языка Dota 2.');
             await assertSafeInstallDirectory(expectedTarget);
+
+            let rollbackDirectory = null;
+            if (['installing', 'removing', 'rollback_failed'].includes(journal.status)) {
+                if (typeof journal.rollbackDirectory !== 'string') throw new Error('В журнале отсутствует rollbackDirectory.');
+                rollbackDirectory = path.resolve(journal.rollbackDirectory);
+                const expectedRollbackName = journal.operationType === 'remove' ? `.tempest-remove-rollback-${journal.id}` : `.tempest-rollback-${journal.id}`;
+                if (!isInsideDirectory(expectedTarget, rollbackDirectory) ||
+                    path.dirname(rollbackDirectory).toLowerCase() !== expectedTarget.toLowerCase() ||
+                    path.basename(rollbackDirectory).toLowerCase() !== expectedRollbackName.toLowerCase()) {
+                    throw new Error('Папка rollback в журнале недопустима.');
+                }
+                try {
+                    const stat = await fs.promises.lstat(rollbackDirectory);
+                    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Папка rollback является ссылкой или не является каталогом.');
+                    const realRollback = await fs.promises.realpath(rollbackDirectory);
+                    const realTarget = await fs.promises.realpath(expectedTarget);
+                    if (!isInsideDirectory(realTarget, realRollback) || realRollback.toLowerCase() !== rollbackDirectory.toLowerCase()) {
+                        throw new Error('Обнаружен перенаправленный путь rollback (symlink/reparse point).');
+                    }
+                } catch (error) { if (error.code !== 'ENOENT') throw error; }
+            }
+
             if (journal.status === 'downloading' || journal.status === 'verified') {
                 if (journal.operationType !== 'install') throw new Error('Неверный тип раннего журнала установки.');
                 const downloads = path.resolve(USER_DATA, 'downloads');
@@ -609,18 +636,24 @@ async function recoverTransactions() {
                 if (journal.rollbackDirectory && path.resolve(journal.rollbackDirectory).toLowerCase() !== expectedRollback.toLowerCase()) throw new Error('Недопустимый rollback path в журнале.');
                 await fs.promises.rm(expectedStaging, { recursive: true, force: true });
                 await fs.promises.rm(expectedRollback, { recursive: true, force: true });
+                if (typeof journal.backupDirectory === 'string') {
+                    const backupRoot = path.resolve(USER_DATA, 'backups', journal.packageId);
+                    const backupDir = path.resolve(journal.backupDirectory);
+                    if (isInsideDirectory(backupRoot, backupDir) && backupDir !== backupRoot) await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+                }
                 journal.status = 'rolled_back'; journal.recoveredAt = new Date().toISOString();
                 await writeJournal(journalPath, journal);
                 continue;
             }
+
             if (!Number.isSafeInteger(journal.clientVersion) || journal.clientVersion !== currentVersion) {
-                await recoverStaleJournal(journal, journalPath, currentVersion);
+                await recoverStaleJournal(journal, journalPath, currentVersion, expectedTarget, rollbackDirectory);
                 continue;
             }
+
             if (!Array.isArray(journal.files)) throw new Error('В журнале отсутствует список файлов.');
-            const rollbackDirectory = path.resolve(String(journal.rollbackDirectory || ''));
-            const expectedRollbackName = journal.operationType === 'remove' ? `.tempest-remove-rollback-${journal.id}` : `.tempest-rollback-${journal.id}`;
-            if (!isInsideDirectory(expectedTarget, rollbackDirectory) || path.dirname(rollbackDirectory).toLowerCase() !== expectedTarget.toLowerCase() || path.basename(rollbackDirectory).toLowerCase() !== expectedRollbackName.toLowerCase()) throw new Error('Папка rollback в журнале недопустима.');
+            if (!rollbackDirectory) throw new Error('Отсутствует rollbackDirectory для recovery.');
+
             if (journal.operationType === 'install' || journal.status === 'installing') {
                 for (const file of [...journal.files].reverse()) {
                     if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) throw new Error('Недопустимое имя файла в журнале.');
@@ -650,6 +683,14 @@ async function recoverTransactions() {
                     delete registry.packages[journal.packageId];
                     await saveInstallRegistry(registry);
                 }
+                await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
+                const expectedStaging = path.join(expectedTarget, `.tempest-staging-${journal.id}`);
+                await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
+                if (typeof journal.backupDirectory === 'string') {
+                    const backupRoot = path.resolve(USER_DATA, 'backups', journal.packageId);
+                    const backupDir = path.resolve(journal.backupDirectory);
+                    if (isInsideDirectory(backupRoot, backupDir) && backupDir !== backupRoot) await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+                }
             } else if (journal.operationType === 'remove') {
                 const restoreOriginals = journal.restoreOriginals === true;
                 for (const file of [...journal.files].reverse()) {
@@ -678,6 +719,7 @@ async function recoverTransactions() {
                         await fs.promises.rename(rollbackPath, finalPath);
                     }
                 }
+                await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
                 if (isPlainObject(journal.registryBackup) && journal.registryBackup.schema_version === 1 && isPlainObject(journal.registryBackup.packages)) {
                     const current = await readInstallRegistry();
                     const backupRecord = journal.registryBackup.packages[journal.packageId];
@@ -850,7 +892,7 @@ async function removePackageBundle(id) {
         try {
             const stat = await fs.promises.lstat(currentPath);
             if (!stat.isFile() || stat.isSymbolicLink()) skipCurrent = true;
-            else { exists = true; const currentHash = await sha256FileCached(currentPath); if (currentHash.toLowerCase() !== file.sha256.toLowerCase()) skipCurrent = true; }
+            else { exists = true; const currentHash = await sha256File(currentPath); if (currentHash.toLowerCase() !== file.sha256.toLowerCase()) skipCurrent = true; }
         } catch (error) { if (error.code !== 'ENOENT') throw error; }
         if (skipCurrent) { exists = false; untouchedFiles.push(file.fileName); }
         scanned.push({ file, fileName: file.fileName, currentPath, exists, skipCurrent });
