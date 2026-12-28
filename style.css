@@ -107,6 +107,7 @@ button:focus-visible, nav a:focus-visible { outline: 2px solid #9999cc; outline-
 .optimization-package-list .package-details { margin-top: 16px; }
 .optimization-package-list .package-status { margin-top: 16px; color: #b7b7cc; }
 .optimization-package-list .package-actions { margin-top: 20px; }
+.optimization-package-list .package-actions { justify-content: center; }
 .optimization-package-list .package-actions .primary-button { min-width: 260px; min-height: 48px; font-size: 14px; font-weight: 600; }
 .optimization-package-list .package-actions .secondary-button { min-height: 48px; }
 .optimization-package-list .empty-state { min-height: 130px; background: #222229; border: 1px solid #393943; border-radius: 11px; }
