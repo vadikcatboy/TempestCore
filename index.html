@@ -56,13 +56,24 @@
     </div>
 
     <div class="page" id="optimizer">
-        <section class="welcome"><div><p class="eyebrow">PERFORMANCE</p><h1>Optimizer</h1><p class="subtitle">Каталог оптимизаций Dota 2.</p></div></section>
-        <section class="panel placeholder-panel"><div class="panel-heading"><div><h2>Удалённый каталог</h2><p>Пакеты оптимизаций из официального репозитория TempestCore.</p></div><span class="tag" id="catalogVersion">VERSION --</span></div>
-            <div class="catalog-connection"><span class="status-dot" id="catalogDot"></span><div><strong id="catalogStatus">Ожидание подключения...</strong><p class="note" id="catalogUpdated">Каталог ещё не загружен.</p></div></div>
-            <button id="refreshCatalog" class="primary-button">Обновить каталог</button>
+        <section class="welcome optimization-welcome">
+            <div><p class="eyebrow">PERFORMANCE PROFILE</p><h1>Высокая оптимизация</h1><p class="subtitle">Единый профиль визуальной оптимизации Dota 2.</p></div>
         </section>
-        <section class="panel placeholder-panel package-list-panel"><div class="panel-heading"><h2>Доступные оптимизации</h2><span class="tag" id="packageCount">0 PACKAGES</span></div><div id="catalogPackages" class="package-list"><div class="empty-state"><strong>Загрузка каталога</strong><p>Получаем список доступных пакетов.</p></div></div></section>
-        <p class="note catalog-footnote">Пакеты будут проверяться на совместимость с установленной версией Dota 2.</p>
+        <section class="panel optimization-overview">
+            <div class="panel-heading"><div><h2>Максимально облегчённое окружение</h2><p>Убирает значительную часть визуальных эффектов и упрощает элементы карты.</p></div><span class="tag">HIGH OPTIMIZATION</span></div>
+            <div class="optimization-features">
+                <span>Упрощение ландшафта</span>
+                <span>Отключение погоды и листвы</span>
+                <span>Удаление брызг и реки</span>
+                <span>Упрощённые шейдеры</span>
+            </div>
+            <div class="catalog-connection"><span class="status-dot" id="catalogDot"></span><div><strong id="catalogStatus">Ожидание проверки...</strong><p class="note" id="catalogUpdated">Проверяем совместимость и состояние установки.</p></div></div>
+            <div class="optimization-footer"><span class="tag" id="catalogVersion">VERSION --</span><button id="refreshCatalog" class="secondary-button">Проверить обновления</button></div>
+        </section>
+        <section id="catalogPackages" class="package-list optimization-package-list">
+            <div class="empty-state"><strong>Загрузка профиля</strong><p>Получаем данные оптимизации.</p></div>
+        </section>
+        <p class="note catalog-footnote">Перед установкой TempestCore проверит ClientVersion, язык игры, целостность файлов и совместимость комплекта.</p>
     </div>
 
     <div class="page" id="statistics"><section class="welcome"><div><p class="eyebrow">MATCH ANALYTICS</p><h1>Statistics</h1><p class="subtitle">Твоя игровая статистика.</p></div></section><section class="panel placeholder-panel"><h2>Statistics</h2><p>Раздел находится в разработке.</p></section></div>
