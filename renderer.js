@@ -326,7 +326,7 @@ function renderStatistics(data) {
         const minutes = Math.floor((match.duration || 0) / 60);
         const seconds = String((match.duration || 0) % 60).padStart(2, '0');
         const result = match.won === null ? 'Результат неизвестен' : match.won ? 'Победа' : 'Поражение';
-        const detail = `${date} · ${minutes}:${seconds} · ${match.kills}/${match.deaths}/${match.assists} · GPM ${match.gpm}`;
+        const detail = `${date} · ${minutes}:${seconds} · ${match.kills}/${match.deaths}/${match.assists} · GPM ${match.gpm} · XPM ${match.xpm}`;
         matches.append(makeStatisticsRow(`${match.hero} — ${result}`, detail, match.won === null ? '' : match.won ? 'win' : 'loss'));
     });
     setStatisticsStatus(`Статистика загружена · ${Number(data.recentMatches?.length || 0)} последних матчей отображено.`);
