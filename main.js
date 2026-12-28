@@ -510,7 +510,7 @@ async function getStatisticsConstants() {
     const abilitySource = abilitiesResult.status === 'fulfilled' && isPlainObject(abilitiesResult.value) ? abilitiesResult.value : {};
     for (const [key, value] of Object.entries(itemSource)) {
         if (!isPlainObject(value)) continue;
-        const entry = { key, name: String(value.dname || value.localized_name || key.replace(/_/g, ' ')) };
+        const entry = { key, name: String(value.dname || value.localized_name || key.replace(/_/g, ' ')), img: typeof value.img === 'string' ? value.img : null };
         itemsByKey[key] = entry;
         const id = Number(value.id);
         if (Number.isSafeInteger(id) && id > 0) itemsById[id] = entry;
@@ -608,9 +608,9 @@ registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
         const key = String(value || '');
         const entry = constants.itemsById[Number(value)] || constants.itemsByKey[key];
         if (!entry) return { name: Number(value) > 0 ? `Предмет #${value}` : key.replace(/_/g, ' '), iconUrl: null };
-        const imagePath = typeof entry.img === 'string' && /^\/apps\/dota2\/images\/items\/[a-z0-9_]+(?:_lg)?\.png$/i.test(entry.img)
-            ? entry.img : `/apps/dota2/images/items/${entry.key}_lg.png`;
-        return { name: entry.name, iconUrl: `https://cdn.cloudflare.steamstatic.com${imagePath}` };
+        const imagePath = typeof entry.img === 'string' ? entry.img.split('?')[0] : '';
+        const validImagePath = /^\/apps\/dota2\/images\/dota_react\/items\/[a-z0-9_]+\.png$/i.test(imagePath);
+        return { name: entry.name, iconUrl: validImagePath ? `https://cdn.cloudflare.steamstatic.com${imagePath}` : null };
     };
     const finalItems = [];
     for (let slot = 0; slot < 6; slot++) {
