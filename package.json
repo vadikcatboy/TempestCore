@@ -1,0 +1,30 @@
+{
+  "name": "tempestcore",
+  "version": "0.2.0",
+  "description": "TempestCore - Dota 2 Companion",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "author": "Vadim",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.tempestcore.app",
+    "productName": "TempestCore",
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    }
+  },
+  "dependencies": {
+    "systeminformation": "^6.5.1"
+  }
+}

@@ -1,0 +1,962 @@
+'use strict';
+
+const { app, BrowserWindow, ipcMain } = require('electron');
+const si = require('systeminformation');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { Transform, Readable } = require('stream');
+const { pipeline } = require('stream/promises');
+const { execFile, spawn } = require('child_process');
+const { fileURLToPath } = require('url');
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
+
+let mainWindow = null;
+let dotaPath = null;
+let steamPath = null;
+let dotaManifestPath = null;
+let USER_DATA = null;
+let CATALOG_CACHE_PATH = null;
+let INSTALL_REGISTRY_PATH = null;
+let cachedNvidiaInfo = null;
+let cachedNvidiaTimestamp = 0;
+let cachedNvidiaFailedAt = 0;
+let catalogMemory = null;
+const activePackageOperations = new Set();
+const hashCache = new Map();
+
+const INDEX_PATH = path.resolve(__dirname, 'index.html');
+const CATALOG_URL = 'https://raw.githubusercontent.com/vadikcatboy/TempestCore-Optimizations/main/manifest.json';
+const CATALOG_MAX_SIZE = 2 * 1024 * 1024;
+const PACKAGE_MAX_PART_SIZE = 2 * 1024 * 1024 * 1024;
+const PACKAGE_MAX_TOTAL_SIZE = 4 * 1024 * 1024 * 1024;
+const PACKAGE_MAX_PARTS = 32;
+const RELEASE_OWNER = 'vadikcatboy';
+const RELEASE_REPOSITORY = 'TempestCore-Optimizations';
+const ALLOWED_REDIRECT_HOSTS = new Set(['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
+const LANGUAGE_DIRECTORIES = Object.freeze({ russian: 'dota_russian' });
+const PACKAGE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/;
+const JOURNAL_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RESERVED_WINDOWS_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+
+function initializePaths() {
+    USER_DATA = app.getPath('userData');
+    CATALOG_CACHE_PATH = path.join(USER_DATA, 'catalog-cache.json');
+    INSTALL_REGISTRY_PATH = path.join(USER_DATA, 'install-registry.json');
+}
+function isPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function isInsideDirectory(parent, target) {
+    const rel = path.relative(path.resolve(parent), path.resolve(target));
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+function safeErrorMessage(error) {
+    if (error?.code === 'ENOSPC') return 'На диске недостаточно свободного места.';
+    if (['EACCES', 'EPERM'].includes(error?.code)) return 'Windows запретила доступ к файлу. Проверьте права доступа и закройте Dota 2.';
+    if (error?.code === 'EBUSY') return 'Файл занят другой программой. Закройте Dota 2 и повторите попытку.';
+    return error?.message || 'Произошла неизвестная ошибка.';
+}
+async function writeJsonAtomic(filePath, data) {
+    const temp = `${filePath}.${crypto.randomUUID()}.tmp`;
+    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+    try {
+        const handle = await fs.promises.open(temp, 'wx');
+        try {
+            await handle.writeFile(JSON.stringify(data, null, 2));
+            await handle.sync();
+        } finally {
+            await handle.close();
+        }
+        await fs.promises.rename(temp, filePath);
+    } catch (e) {
+        await fs.promises.rm(temp, { force: true }).catch(() => {});
+        throw e;
+    }
+}
+function execFilePromise(command, args, options = {}) {
+    return new Promise((resolve, reject) => execFile(command, args, { windowsHide: true, timeout: 10000, ...options },
+        (error, stdout, stderr) => error ? reject(error) : resolve({ stdout: stdout || '', stderr: stderr || '' })));
+}
+async function sha256File(filePath) {
+    const hash = crypto.createHash('sha256');
+    for await (const chunk of fs.createReadStream(filePath)) {
+        hash.update(chunk);
+    }
+    return hash.digest('hex');
+}
+async function sha256FileCached(filePath) {
+    const stat = await fs.promises.lstat(filePath);
+    const key = `${filePath}:${stat.size}:${stat.mtimeMs}`;
+    if (hashCache.has(key)) return hashCache.get(key);
+    const hash = await sha256File(filePath);
+    hashCache.set(key, hash);
+    return hash;
+}
+function isReservedWindowsName(id) {
+    const base = id.split('.')[0].toLowerCase();
+    return RESERVED_WINDOWS_NAMES.test(base);
+}
+function validatePackageId(id) {
+    if (typeof id !== 'string' || !PACKAGE_ID_PATTERN.test(id) || id === '.' || id === '..' ||
+        id.endsWith('.') || id.endsWith(' ') || isReservedWindowsName(id)) {
+        throw new Error('Некорректный идентификатор пакета.');
+    }
+}
+async function readInstallRegistry() {
+    try {
+        const data = JSON.parse(await fs.promises.readFile(INSTALL_REGISTRY_PATH, 'utf8'));
+        if (!isPlainObject(data) || data.schema_version !== 1 || !isPlainObject(data.packages)) throw new Error('bad registry');
+        const packages = Object.create(null);
+        for (const id of Object.keys(data.packages)) {
+            validatePackageId(id);
+            if (Object.hasOwn(packages, id)) throw new Error('duplicate registry key');
+            packages[id] = data.packages[id];
+        }
+        return { schema_version: 1, packages };
+    } catch (e) {
+        if (e.code === 'ENOENT') return { schema_version: 1, packages: Object.create(null) };
+        throw new Error('Не удалось прочитать реестр установок. Он не будет перезаписан автоматически.');
+    }
+}
+async function saveInstallRegistry(registry) {
+    if (!isPlainObject(registry) || registry.schema_version !== 1 || !isPlainObject(registry.packages)) {
+        throw new Error('Попытка сохранить некорректный реестр установок.');
+    }
+    const packages = Object.create(null);
+    for (const id of Object.keys(registry.packages)) {
+        validatePackageId(id);
+        packages[id] = registry.packages[id];
+    }
+    await writeJsonAtomic(INSTALL_REGISTRY_PATH, { schema_version: 1, packages });
+}
+
+function isTrustedIpc(event) {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
+    try {
+        const u = new URL(event.senderFrame.url);
+        return u.protocol === 'file:' && path.resolve(fileURLToPath(u)).toLowerCase() === INDEX_PATH.toLowerCase();
+    } catch { return false; }
+}
+function registerIpcHandler(channel, handler) {
+    ipcMain.handle(channel, async (event, ...args) => {
+        if (!isTrustedIpc(event)) throw new Error(`IPC access denied: ${channel}`);
+        return handler(event, ...args);
+    });
+}
+function createWindow() {
+    mainWindow = new BrowserWindow({
+        width: 1400, height: 850, minWidth: 1100, minHeight: 750,
+        title: 'TempestCore', autoHideMenuBar: true, backgroundColor: '#101014',
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false }
+    });
+    const win = mainWindow;
+    win.webContents.on('will-navigate', (event, url) => {
+        try { const u = new URL(url); if (u.protocol !== 'file:' || path.resolve(fileURLToPath(u)).toLowerCase() !== INDEX_PATH.toLowerCase()) event.preventDefault(); }
+        catch { event.preventDefault(); }
+    });
+    win.webContents.on('will-redirect', event => event.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-attach-webview', event => event.preventDefault());
+    win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    win.webContents.session.setPermissionCheckHandler(() => false);
+    win.webContents.session.webRequest.onHeadersReceived((details, callback) => {
+        const headers = { ...details.responseHeaders };
+        if (details.url.startsWith('file://')) headers['Content-Security-Policy'] = [[
+            "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
+            "font-src 'self' data:", "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'none'", "frame-src 'none'"
+        ].join('; ')];
+        callback({ responseHeaders: headers });
+    });
+    if (app.isPackaged) win.webContents.on('devtools-opened', () => win.webContents.closeDevTools());
+    win.loadFile(INDEX_PATH);
+    win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+}
+app.on('second-instance', () => { if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } });
+
+function queryRegistryValue(key, name) {
+    return new Promise(resolve => execFile('reg.exe', ['query', key, '/v', name], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
+        if (err || !stdout) return resolve(null);
+        const m = stdout.match(new RegExp(`${name}\\s+REG_\\w+\\s+(.+)`, 'i')); resolve(m ? m[1].trim() : null);
+    }));
+}
+async function findSteamRoots() {
+    const candidates = [];
+    for (const [key, name] of [['HKCU\\Software\\Valve\\Steam', 'SteamPath'], ['HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam', 'InstallPath'], ['HKLM\\SOFTWARE\\Valve\\Steam', 'InstallPath']]) {
+        const value = await queryRegistryValue(key, name); if (value) candidates.push(value.replace(/\//g, '\\'));
+    }
+    candidates.push(path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Steam'), 'C:\\Steam', 'D:\\Steam');
+    for (let c = 65; c <= 90; c++) { const d = `${String.fromCharCode(c)}:\\`; if (fs.existsSync(d)) candidates.push(path.join(d, 'Steam'), path.join(d, 'Games', 'Steam'), path.join(d, 'Program Files', 'Steam'), path.join(d, 'Program Files (x86)', 'Steam')); }
+    return [...new Set(candidates.map(item => path.resolve(item)))].filter(p => fs.existsSync(path.join(p, 'steam.exe')));
+}
+function getSteamLibraries(roots) {
+    const result = [];
+    for (const root of roots) {
+        result.push({ path: root, steamRoot: root });
+        const file = path.join(root, 'steamapps', 'libraryfolders.vdf');
+        try {
+            const text = fs.readFileSync(file, 'utf8');
+            for (const m of text.matchAll(/"path"\s+"((?:\\\\.|[^"])*)"/g)) {
+                const p = path.resolve(m[1].replace(/\\\\/g, '\\').replace(/\\"/g, '"'));
+                if (fs.existsSync(p)) result.push({ path: p, steamRoot: root });
+            }
+        } catch (e) { if (e.code !== 'ENOENT') console.error('Ошибка чтения библиотек Steam:', e); }
+    }
+    const unique = new Map(); for (const item of result) if (!unique.has(item.path.toLowerCase())) unique.set(item.path.toLowerCase(), item);
+    return [...unique.values()];
+}
+async function findDotaInstallation() {
+    const roots = await findSteamRoots();
+    if (!roots.length) { dotaPath = steamPath = dotaManifestPath = null; return { success: false, message: 'Steam не найден.' }; }
+    for (const lib of getSteamLibraries(roots)) {
+        const candidate = path.join(lib.path, 'steamapps', 'common', 'dota 2 beta');
+        const manifest = path.join(lib.path, 'steamapps', 'appmanifest_570.acf');
+        if (fs.existsSync(path.join(candidate, 'game', 'bin', 'win64', 'dota2.exe')) && fs.existsSync(manifest)) {
+            dotaPath = candidate; steamPath = lib.steamRoot; dotaManifestPath = manifest;
+            return { success: true, path: candidate, steamPath, manifestPath: manifest };
+        }
+    }
+    dotaPath = steamPath = dotaManifestPath = null;
+    return { success: false, message: 'Dota 2 не найдена ни в одной библиотеке Steam.' };
+}
+registerIpcHandler('dota:find', findDotaInstallation);
+function getDotaClientVersion() {
+    if (!dotaPath) return null;
+    try { const s = fs.readFileSync(path.join(dotaPath, 'game', 'dota', 'steam.inf'), 'utf8'); const m = s.match(/^\s*ClientVersion\s*=\s*(\d+)\s*$/im); return m && Number.isSafeInteger(Number(m[1])) ? Number(m[1]) : null; }
+    catch { return null; }
+}
+function getSteamBuildId() {
+    if (!dotaManifestPath) return null;
+    try { const m = fs.readFileSync(dotaManifestPath, 'utf8').match(/"buildid"\s+"(\d+)"/i); return m ? m[1] : null; } catch { return null; }
+}
+function extractVdfSection(source, sectionName) {
+    const re = new RegExp('"' + sectionName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"\\s*\\{', 'i');
+    const match = re.exec(source);
+    if (!match) return null;
+    let depth = 1;
+    let quoted = false;
+    let escaped = false;
+    const start = match.index + match[0].length;
+    for (let i = start; i < source.length; i++) {
+        const ch = source[i];
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') quoted = false;
+            continue;
+        }
+        if (ch === '"') quoted = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}' && --depth === 0) return source.slice(start, i);
+    }
+    return null;
+}
+function getActiveDotaLanguage() {
+    if (!dotaManifestPath) return null;
+    try {
+        const manifest = fs.readFileSync(dotaManifestPath, 'utf8');
+        const appState = extractVdfSection(manifest, 'AppState');
+        if (!appState) return null;
+        const userConfig = extractVdfSection(appState, 'UserConfig');
+        if (!userConfig) return null;
+        const match = userConfig.match(/"language"\s+"([a-z0-9_]+)"/i);
+        if (!match) return null;
+        const language = match[1].toLowerCase();
+        return Object.hasOwn(LANGUAGE_DIRECTORIES, language) ? language : null;
+    } catch { return null; }
+}
+function resolveInstallDirectory(language) {
+    if (!dotaPath) throw new Error('Сначала найдите установленную Dota 2.');
+    if (typeof language !== 'string' || !Object.prototype.hasOwnProperty.call(LANGUAGE_DIRECTORIES, language)) throw new Error('Язык пакета не поддерживается.');
+    const game = path.resolve(dotaPath, 'game'); const target = path.resolve(game, LANGUAGE_DIRECTORIES[language]);
+    if (!isInsideDirectory(game, target) || target === game) throw new Error('Недопустимый путь установки.');
+    return target;
+}
+async function assertSafeInstallDirectory(targetDirectory) {
+    if (!dotaPath) throw new Error('Путь Dota 2 не определён.');
+    const gameDirectory = path.resolve(dotaPath, 'game');
+    const target = path.resolve(targetDirectory);
+    if (!isInsideDirectory(gameDirectory, target) || target === gameDirectory) throw new Error('Путь установки выходит за пределы game.');
+    const dotaStat = await fs.promises.lstat(dotaPath);
+    const gameStat = await fs.promises.lstat(gameDirectory);
+    const targetStat = await fs.promises.lstat(target);
+    if (!dotaStat.isDirectory() || dotaStat.isSymbolicLink() || !gameStat.isDirectory() || gameStat.isSymbolicLink() || !targetStat.isDirectory() || targetStat.isSymbolicLink()) {
+        throw new Error('Папка игры или языковая папка является ссылкой либо не является обычной директорией.');
+    }
+    const [realDota, realGame, realTarget] = await Promise.all([fs.promises.realpath(dotaPath), fs.promises.realpath(gameDirectory), fs.promises.realpath(target)]);
+    if (realDota.toLowerCase() !== path.resolve(dotaPath).toLowerCase() || !isInsideDirectory(realGame, realTarget) || realTarget.toLowerCase() !== target.toLowerCase()) {
+        throw new Error('Обнаружен перенаправленный путь установки (symlink/reparse point).');
+    }
+}
+async function isDotaRunning() {
+    if (process.platform !== 'win32') throw new Error('Проверка процесса Dota 2 поддерживается только в Windows.');
+    try { const { stdout } = await execFilePromise('tasklist.exe', ['/FI', 'IMAGENAME eq dota2.exe', '/FO', 'CSV', '/NH'], { timeout: 5000 }); return /"dota2\.exe"/i.test(stdout); }
+    catch { throw new Error('Не удалось проверить, запущена ли Dota 2. Операция отменена.'); }
+}
+function isSteamUpdatingDota() {
+    if (!dotaManifestPath) return true;
+    const apps = path.dirname(dotaManifestPath);
+    if (fs.existsSync(path.join(apps, 'downloading', '570'))) return true;
+    try { const text = fs.readFileSync(dotaManifestPath, 'utf8'); const m = text.match(/"StateFlags"\s+"(\d+)"/i); if (m && (Number(m[1]) & 2)) return true; }
+    catch { return true; }
+    return false;
+}
+async function assertDotaCanBeModified() {
+    if (await isDotaRunning()) throw new Error('Dota 2 сейчас запущена. Закройте игру перед изменением файлов.');
+    if (isSteamUpdatingDota()) throw new Error('Steam сейчас загружает или обновляет Dota 2. Дождитесь завершения обновления.');
+}
+
+function getNvidiaInfo() {
+    const now = Date.now();
+    if (cachedNvidiaInfo && now - cachedNvidiaTimestamp < 3000) return Promise.resolve(cachedNvidiaInfo);
+    if (cachedNvidiaFailedAt && now - cachedNvidiaFailedAt < 30000) return Promise.resolve(null);
+    return new Promise(resolve => execFile('nvidia-smi', ['--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
+        if (err || !stdout) { cachedNvidiaFailedAt = Date.now(); return resolve(null); }
+        const v = stdout.trim().split(',').map(x => x.trim()); if (v.length < 5) { cachedNvidiaFailedAt = Date.now(); return resolve(null); }
+        const num = x => Number.isFinite(Number(x)) ? Number(x) : null;
+        cachedNvidiaInfo = { name: v[0], usage: num(v[1]), vramUsed: num(v[2]), vramTotal: num(v[3]), temperature: num(v[4]) };
+        cachedNvidiaTimestamp = now; cachedNvidiaFailedAt = 0; resolve(cachedNvidiaInfo);
+    }));
+}
+registerIpcHandler('system:getInfo', async () => {
+    const [cpu, memory, load, gpu] = await Promise.all([si.cpu(), si.mem(), si.currentLoad(), getNvidiaInfo()]);
+    return { cpuName: cpu.brand, cpuUsage: Number.isFinite(load.currentLoad) ? Math.round(load.currentLoad) : null,
+        ramUsed: memory.used, ramTotal: memory.total, gpuName: gpu?.name ?? 'GPU не определён', gpuUsage: gpu?.usage ?? null,
+        gpuTemperature: gpu?.temperature ?? null, vramUsed: gpu?.vramUsed ?? null, vramTotal: gpu?.vramTotal ?? null };
+});
+
+function validateReleaseUrl(value, fileName) {
+    if (typeof value !== 'string' || value.length > 2048) throw new Error('Некорректный URL пакета.');
+    let u; try { u = new URL(value); } catch { throw new Error('Некорректный URL пакета.'); }
+    const prefix = `/${RELEASE_OWNER}/${RELEASE_REPOSITORY}/releases/download/`; const seg = u.pathname.split('/');
+    if (u.protocol !== 'https:' || u.hostname !== 'github.com' || u.port || u.username || u.password || u.search || u.hash || !u.pathname.startsWith(prefix) || seg.length !== 7 || seg[6] !== fileName || !/^[a-zA-Z0-9._-]{1,100}$/.test(seg[5])) throw new Error('URL пакета не соответствует официальному GitHub Releases.');
+}
+function validatePackagePart(part) {
+    if (!isPlainObject(part) || Object.keys(part).some(k => !['file_name', 'url', 'size', 'sha256'].includes(k))) throw new Error('Некорректная часть пакета.');
+    if (typeof part.file_name !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(part.file_name)) throw new Error('Недопустимое имя VPK-файла.');
+    if (!Number.isSafeInteger(part.size) || part.size < 1 || part.size > PACKAGE_MAX_PART_SIZE) throw new Error('Недопустимый размер части пакета.');
+    if (typeof part.sha256 !== 'string' || !/^[a-fA-F0-9]{64}$/.test(part.sha256)) throw new Error('Некорректный SHA-256 части пакета.');
+    validateReleaseUrl(part.url, part.file_name);
+}
+function validateVpkBundle(parts) {
+    if (!Array.isArray(parts) || parts.length < 2 || parts.length > PACKAGE_MAX_PARTS) throw new Error('VPK-бандл должен содержать индекс и хотя бы один том данных.');
+    const names = new Set(); for (const p of parts) { validatePackagePart(p); if (names.has(p.file_name)) throw new Error('Повторяющиеся файлы в VPK-бандле.'); names.add(p.file_name); }
+    const dirs = parts.filter(p => /_dir\.vpk$/i.test(p.file_name)); if (dirs.length !== 1) throw new Error('VPK-бандл должен содержать ровно один индексный файл.');
+    const slot = dirs[0].file_name.match(/^(pak6[5-7])_dir\.vpk$/i)[1].toLowerCase();
+    const volumes = parts.filter(p => p !== dirs[0]).map(p => { const m = p.file_name.match(/^(pak6[5-7])_([0-9]{3})\.vpk$/i); if (!m || m[1].toLowerCase() !== slot) throw new Error('Части VPK-бандла относятся к разным слотам.'); return Number(m[2]); }).sort((a,b) => a-b);
+    if (!volumes.length) throw new Error('В VPK-бандле отсутствует том данных.');
+    for (let i=0;i<volumes.length;i++) if (volumes[i] !== i) throw new Error('В VPK-бандле отсутствует один из томов.');
+    const total = parts.reduce((s,p) => s+p.size, 0); if (!Number.isSafeInteger(total) || total > PACKAGE_MAX_TOTAL_SIZE) throw new Error('Общий размер пакета превышает допустимый предел.');
+    return { slot, totalSize: total };
+}
+function validateCatalog(c) {
+    if (!isPlainObject(c) || Object.keys(c).some(k => !['schema_version','catalog_version','updated_at','packages'].includes(k))) throw new Error('Некорректная структура каталога.');
+    if (c.schema_version !== 1 || typeof c.catalog_version !== 'string' || !c.catalog_version.length || c.catalog_version.length>40 || typeof c.updated_at !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(c.updated_at) || !Number.isFinite(Date.parse(c.updated_at + 'T00:00:00Z')) || new Date(c.updated_at + 'T00:00:00Z').toISOString().slice(0,10)!==c.updated_at || !Array.isArray(c.packages) || c.packages.length>200) throw new Error('Каталог не соответствует Manifest v1.');
+    const ids = new Set();
+    for (const p of c.packages) {
+        const allowed = ['id','name','description','version','language','min_build_id','max_build_id','source','parts'];
+        if (!isPlainObject(p) || Object.keys(p).some(k => !allowed.includes(k))) throw new Error('Некорректный пакет в каталоге.');
+        if (typeof p.id!=='string' || !PACKAGE_ID_PATTERN.test(p.id) || isReservedWindowsName(p.id) || p.id.endsWith('.') || p.id.endsWith(' ') || ids.has(p.id) || typeof p.name!=='string' || !p.name.length || p.name.length>100 || typeof p.description!=='string' || !p.description.length || p.description.length>1000 || typeof p.version!=='string' || !p.version.length || p.version.length>40 || typeof p.language!=='string' || !Object.prototype.hasOwnProperty.call(LANGUAGE_DIRECTORIES,p.language) || !Number.isSafeInteger(p.min_build_id) || !Number.isSafeInteger(p.max_build_id) || p.min_build_id<1 || p.max_build_id<p.min_build_id || (p.source!==undefined && p.source!=='minify')) throw new Error('Пакет не соответствует Manifest v1.');
+        ids.add(p.id); validateVpkBundle(p.parts);
+    }
+    return c;
+}
+async function fetchWithRedirects(initial, options={}, max=5, hosts=null) {
+    let current = new URL(initial);
+    for (let i=0;i<=max;i++) {
+        if (current.protocol!=='https:' || current.username || current.password || current.port || (hosts && !hosts.has(current.hostname))) throw new Error('Недопустимый адрес сервера.');
+        const response = await fetch(current.href,{...options,redirect:'manual'});
+        if ([301,302,303,307,308].includes(response.status)) {
+            const loc=response.headers.get('location'); if(!loc || i===max) throw new Error('Некорректное перенаправление сервера.');
+            await response.body?.cancel().catch(()=>{});
+            current=new URL(loc,current); continue;
+        }
+        return response;
+    }
+    throw new Error('Не удалось получить ответ сервера.');
+}
+async function readResponseLimited(response, max) {
+    const header = response.headers.get('content-length');
+    if (header !== null && (!Number.isFinite(Number(header)) || Number(header) < 0 || Number(header) > max)) throw new Error('Ответ сервера превышает допустимый размер.');
+    if (!response.body) throw new Error('Сервер не передал содержимое ответа.');
+    const chunks = []; let total = 0;
+    for await (const chunk of Readable.fromWeb(response.body)) {
+        total += chunk.length;
+        if (total > max) { await response.body.cancel().catch(() => {}); throw new Error('Ответ сервера превышает допустимый размер.'); }
+        chunks.push(Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks, total);
+}
+async function loadCachedCatalog() { try { return validateCatalog(JSON.parse(await fs.promises.readFile(CATALOG_CACHE_PATH,'utf8'))); } catch { return null; } }
+async function getCatalogInternal() {
+    try {
+        const r=await fetchWithRedirects(CATALOG_URL,{signal:AbortSignal.timeout(15000),headers:{Accept:'application/json','User-Agent':'TempestCore'}},5,new Set(['raw.githubusercontent.com']));
+        if(!r.ok) throw new Error(`GitHub вернул HTTP ${r.status}.`);
+        if(new URL(r.url).hostname!=='raw.githubusercontent.com') throw new Error('Каталог получен с недоверенного сервера.');
+        let c; try { c=JSON.parse((await readResponseLimited(r,CATALOG_MAX_SIZE)).toString('utf8')); } catch(e) { if(e instanceof SyntaxError) throw new Error('GitHub вернул некорректный JSON.'); throw e; }
+        validateCatalog(c);
+        catalogMemory = c;
+        let warning = null;
+        try { await writeJsonAtomic(CATALOG_CACHE_PATH, c); }
+        catch (cacheError) { warning = 'Каталог получен и проверен, но не удалось обновить локальный кэш.'; console.warn('Не удалось сохранить кэш каталога:', cacheError); }
+        return { success: true, catalog: c, cached: false, warning };
+    } catch(e) {
+        console.error('Ошибка загрузки каталога:',e);
+        const cached=await loadCachedCatalog();
+        if (cached) { catalogMemory = cached; return {success:true,catalog:cached,cached:true,warning:'Используется сохранённая копия каталога.'}; }
+        return {success:false,message:safeErrorMessage(e)};
+    }
+}
+async function getCatalogForStatus() {
+    if (catalogMemory) return { success: true, catalog: catalogMemory, cached: true };
+    const cached = await loadCachedCatalog();
+    if (cached) { catalogMemory = cached; return { success: true, catalog: cached, cached: true }; }
+    return { success: false, message: 'Каталог ещё не загружен.' };
+}
+function catalogResponse(r) { return r.success ? {success:true,catalogVersion:r.catalog.catalog_version,updatedAt:r.catalog.updated_at,packages:r.catalog.packages,cached:r.cached,warning:r.warning||null} : r; }
+registerIpcHandler('catalog:get',async()=>catalogResponse(await getCatalogInternal()));
+registerIpcHandler('catalog:refresh',async()=>catalogResponse(await getCatalogInternal()));
+
+async function downloadAndVerifyPart(part, tempPath) {
+    const r=await fetchWithRedirects(part.url,{signal:AbortSignal.timeout(600000),headers:{'User-Agent':'TempestCore',Accept:'application/octet-stream','Accept-Encoding':'identity'}},5,ALLOWED_REDIRECT_HOSTS);
+    if(!r.ok) throw new Error(`Ошибка загрузки ${part.file_name}: HTTP ${r.status}.`);
+    if(!ALLOWED_REDIRECT_HOSTS.has(new URL(r.url).hostname)) throw new Error('Загрузка перенаправлена на недоверенный сервер.');
+    const h=r.headers.get('content-length'); if(h!==null && Number(h)!==part.size) throw new Error(`Размер ${part.file_name} не совпадает с каталогом.`);
+    if(!r.body) throw new Error('Сервер не передал содержимое файла.');
+    const hash=crypto.createHash('sha256'); let size=0;
+    const verify=new Transform({transform(chunk,_e,cb){size+=chunk.length;if(size>part.size)return cb(new Error('Размер файла превышает ожидаемый.'));hash.update(chunk);cb(null,chunk);}});
+    await pipeline(Readable.fromWeb(r.body),verify,fs.createWriteStream(tempPath,{flags:'wx'}));
+    if(size!==part.size || hash.digest('hex').toLowerCase()!==part.sha256.toLowerCase()) throw new Error(`Размер или SHA-256 файла ${part.file_name} не совпадает с каталогом.`);
+}
+
+function validateRegistryRecord(id, record) {
+    validatePackageId(id);
+    if (!isPlainObject(record) || record.packageId !== id || typeof record.language !== 'string' ||
+        !Object.hasOwn(LANGUAGE_DIRECTORIES, record.language) || !Array.isArray(record.files) ||
+        record.files.length < 2 || typeof record.slot !== 'string' || !/^pak6[5-7]$/.test(record.slot) ||
+        typeof record.targetDirectory !== 'string' || !path.isAbsolute(record.targetDirectory) ||
+        typeof record.backupDirectory !== 'string' || !path.isAbsolute(record.backupDirectory)) {
+        throw new Error('Запись установки повреждена.');
+    }
+    if (record.clientVersion !== undefined && record.clientVersion !== null && (!Number.isSafeInteger(record.clientVersion) || record.clientVersion < 1)) throw new Error('ClientVersion в реестре повреждён.');
+    if (record.buildId !== undefined && record.buildId !== null && (typeof record.buildId !== 'string' || !/^\d{1,20}$/.test(record.buildId))) throw new Error('BuildID в реестре повреждён.');
+    const expectedTarget = path.resolve(resolveInstallDirectory(record.language));
+    if (path.resolve(record.targetDirectory).toLowerCase() !== expectedTarget.toLowerCase()) throw new Error('Путь в реестре не совпадает с папкой языка Dota 2.');
+    const backupRoot = path.resolve(USER_DATA, 'backups', id);
+    if (!isInsideDirectory(backupRoot, path.resolve(record.backupDirectory)) || path.resolve(record.backupDirectory) === backupRoot) throw new Error('Путь резервной копии в реестре недопустим.');
+    const seen = new Set();
+    for (const file of record.files) {
+        if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName) ||
+            seen.has(file.fileName) || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.sha256)) throw new Error('Список файлов в реестре повреждён.');
+        seen.add(file.fileName);
+        if (file.originalBackup !== null && file.originalBackup !== undefined) {
+            if (typeof file.originalBackup !== 'string' || !isInsideDirectory(record.backupDirectory, path.resolve(file.originalBackup)) ||
+                path.resolve(file.originalBackup) === path.resolve(record.backupDirectory) || typeof file.originalSha256 !== 'string' ||
+                !/^[a-f0-9]{64}$/i.test(file.originalSha256)) throw new Error('Путь или контрольная сумма резервной копии недопустимы.');
+        }
+    }
+    const indexes = [...seen].filter(name => /_dir\.vpk$/i.test(name));
+    if (indexes.length !== 1 || indexes[0].slice(0, 5).toLowerCase() !== record.slot.toLowerCase()) throw new Error('VPK-слот в реестре не совпадает с файлами пакета.');
+}
+async function getPackageStatus(pkg) {
+    validatePackageId(pkg.id);
+    const registry = await readInstallRegistry();
+    if (!Object.hasOwn(registry.packages, pkg.id)) return { status: 'not_installed', installed: false, message: 'Не установлен' };
+    const record = registry.packages[pkg.id];
+    validateRegistryRecord(pkg.id, record);
+    const catalogMismatch = record.packageVersion !== pkg.version || record.language !== pkg.language || record.files.length !== pkg.parts.length ||
+        pkg.parts.some(part => !record.files.some(file => file.fileName === part.file_name && file.sha256.toLowerCase() === part.sha256.toLowerCase()));
+    const currentVersion = getDotaClientVersion();
+    const legacy = !Number.isSafeInteger(record.clientVersion);
+    const stale = !legacy && (currentVersion === null || record.clientVersion !== currentVersion);
+    let matching = 0, missing = 0, modified = 0;
+    for (const file of record.files) {
+        const filePath = path.join(record.targetDirectory, file.fileName);
+        try {
+            const stat = await fs.promises.lstat(filePath);
+            if (!stat.isFile() || stat.isSymbolicLink()) { modified++; continue; }
+            const hash = await sha256FileCached(filePath);
+            if (hash.toLowerCase() === file.sha256.toLowerCase()) matching++; else modified++;
+        } catch (error) {
+            if (error.code === 'ENOENT') missing++; else throw error;
+        }
+    }
+    if (matching === record.files.length) {
+        if (legacy) return { status: 'legacy_installed', installed: true, message: 'Установлено (старая запись без версии Dota)', matching, missing, modified };
+        if (stale) return { status: 'stale', installed: false, message: currentVersion === null ? `Не удалось определить текущую ClientVersion; пакет установлен для ${record.clientVersion}.` : `Пакет установлен для ClientVersion ${record.clientVersion}; текущая версия ${currentVersion}.`, matching, missing, modified };
+        if (catalogMismatch) return { status: 'catalog_mismatch', installed: false, message: 'Установленная версия отличается от текущего каталога, но файлы целы.', matching, missing, modified };
+        return { status: 'installed', installed: true, message: 'Установлено', matching, missing, modified };
+    }
+    if (matching === 0 && missing === record.files.length) return { status: legacy ? 'legacy_missing' : (stale ? 'stale_missing' : 'missing'), installed: false, message: legacy ? 'Файлы отсутствуют (старая запись)' : 'Файлы отсутствуют', matching, missing, modified };
+    if (legacy || stale) return { status: legacy ? 'legacy_review' : 'stale_review', installed: false, message: legacy ? 'Старая установка: часть файлов отсутствует или отличается; удаление будет безопасным.' : 'Версия Dota изменилась: часть файлов отсутствует или отличается; удаление будет безопасным.', matching, missing, modified };
+    if (modified > 0) return { status: 'modified_review', installed: false, message: 'Часть файлов изменена; при удалении они будут оставлены без изменений.', matching, missing, modified };
+    if (catalogMismatch) return { status: 'catalog_mismatch_partial', installed: false, message: 'Установленная версия отличается от текущего каталога; установка неполная.', matching, missing, modified };
+    return { status: 'partial', installed: false, message: 'Установлено частично', matching, missing, modified };
+}
+registerIpcHandler('package:status',async(_e,id)=>{try{validatePackageId(id);if(!dotaPath){const f=await findDotaInstallation();if(!f.success)throw new Error(f.message);}const c=await getCatalogForStatus();if(!c.success)throw new Error(c.message);const p=c.catalog.packages.find(x=>x.id===id);if(!p)throw new Error('Пакет не найден в каталоге.');return {success:true,packageId:id,...await getPackageStatus(p)};}catch(e){return {success:false,message:safeErrorMessage(e)};}});
+
+async function writeJournal(file,data){await writeJsonAtomic(file,data);}
+async function listPendingJournals() {
+    const dir = path.join(USER_DATA, 'transactions');
+    let names;
+    try { names = await fs.promises.readdir(dir); } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    const pending = [];
+    for (const name of names) {
+        if (!/^[0-9a-f-]{36}\.json$/i.test(name)) continue;
+        try {
+            const journal = JSON.parse(await fs.promises.readFile(path.join(dir, name), 'utf8'));
+            if (isPlainObject(journal) && ['downloading','verified','installing','removing','rollback_failed'].includes(journal.status)) pending.push(name);
+        } catch {}
+    }
+    return pending;
+}
+async function ensureNoPendingTransactions() {
+    const pending = await listPendingJournals();
+    if (!pending.length) return;
+    await recoverTransactions();
+    const still = await listPendingJournals();
+    if (still.length) throw new Error('Есть незавершённые операции восстановления. Закройте Dota 2 и перезапустите TempestCore.');
+}
+async function recoverStaleJournal(journal, journalPath, currentVersion) {
+    const target = path.resolve(journal.targetDirectory);
+    const rollbackDirectory = journal.rollbackDirectory ? path.resolve(journal.rollbackDirectory) : null;
+    if (journal.operationType === 'install') {
+        for (const file of [...journal.files].reverse()) {
+            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
+            const finalPath = path.join(target, file.fileName);
+            try {
+                const stat = await fs.promises.lstat(finalPath);
+                if (stat.isFile() && !stat.isSymbolicLink() && typeof file.sha256 === 'string' && (await sha256File(finalPath)).toLowerCase() === file.sha256.toLowerCase()) {
+                    await fs.promises.rm(finalPath, { force: true });
+                }
+            } catch (error) { if (error.code !== 'ENOENT') throw error; }
+        }
+        const registry = await readInstallRegistry();
+        if (Object.hasOwn(registry.packages, journal.packageId) && registry.packages[journal.packageId]?.transactionId === journal.id) {
+            delete registry.packages[journal.packageId];
+            await saveInstallRegistry(registry);
+        }
+    } else if (journal.operationType === 'remove') {
+        if (rollbackDirectory) {
+            for (const file of [...journal.files].reverse()) {
+                if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
+                const finalPath = path.join(target, file.fileName);
+                const rollbackPath = path.join(rollbackDirectory, file.fileName);
+                let rollbackExists = false;
+                try { const stat = await fs.promises.lstat(rollbackPath); if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Rollback-файл не является обычным файлом.'); rollbackExists = true; }
+                catch (error) { if (error.code !== 'ENOENT') throw error; }
+                if (rollbackExists) {
+                    try {
+                        const stat = await fs.promises.lstat(finalPath);
+                        if (stat.isFile() && !stat.isSymbolicLink() && typeof file.packageSha256 === 'string' && (await sha256File(finalPath)).toLowerCase() === file.packageSha256.toLowerCase()) {
+                            await fs.promises.rm(finalPath, { force: true });
+                        } else if (stat.isFile()) {
+                            throw new Error(`Путь ${file.fileName} занят файлом, не совпадающим с нашим; recovery остановлен.`);
+                        }
+                    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+                    await fs.promises.rename(rollbackPath, finalPath);
+                }
+            }
+        }
+        const registry = await readInstallRegistry();
+        if (!Object.hasOwn(registry.packages, journal.packageId) && journal.registryBackup?.packages?.[journal.packageId]) {
+            registry.packages[journal.packageId] = journal.registryBackup.packages[journal.packageId];
+            await saveInstallRegistry(registry);
+        }
+    } else {
+        throw new Error('Неизвестный тип транзакции для stale-recovery.');
+    }
+    journal.status = 'stale_recovered';
+    journal.recoveredAt = new Date().toISOString();
+    journal.recoveryNote = `ClientVersion изменилась (было ${journal.clientVersion}, стало ${currentVersion}); старые бэкапы не применялись.`;
+    await writeJournal(journalPath, journal);
+}
+async function recoverTransactions() {
+    const dir = path.join(USER_DATA, 'transactions');
+    let names;
+    try { names = await fs.promises.readdir(dir); }
+    catch (error) { if (error.code === 'ENOENT') return; throw error; }
+    if (!dotaPath || !dotaManifestPath || getDotaClientVersion() === null) {
+        console.warn('Recovery отложен: Dota 2 или её ClientVersion не обнаружены.');
+        return;
+    }
+    try { await assertDotaCanBeModified(); }
+    catch (error) { console.warn('Recovery отложен: Dota 2 запущена или Steam обновляет игру.', error.message); return; }
+    const currentVersion = getDotaClientVersion();
+    for (const name of names) {
+        if (!/^[0-9a-f-]{36}\.json$/i.test(name)) continue;
+        const journalPath = path.join(dir, name);
+        let journal;
+        try { journal = JSON.parse(await fs.promises.readFile(journalPath, 'utf8')); }
+        catch (error) { console.error('Повреждён журнал транзакции:', name, error); continue; }
+        if (!isPlainObject(journal) || !['downloading', 'verified', 'installing', 'removing', 'rollback_failed'].includes(journal.status)) continue;
+        try {
+            if (!JOURNAL_ID_PATTERN.test(String(journal.id || '')) || `${journal.id}.json`.toLowerCase() !== name.toLowerCase()) throw new Error('Некорректный ID журнала.');
+            validatePackageId(journal.packageId);
+            if (typeof journal.language !== 'string' || !Object.hasOwn(LANGUAGE_DIRECTORIES, journal.language)) throw new Error('Язык в журнале недопустим.');
+            const expectedTarget = path.resolve(resolveInstallDirectory(journal.language));
+            if (typeof journal.targetDirectory !== 'string' || path.resolve(journal.targetDirectory).toLowerCase() !== expectedTarget.toLowerCase()) throw new Error('Путь журнала не совпадает с текущей папкой языка Dota 2.');
+            await assertSafeInstallDirectory(expectedTarget);
+            if (journal.status === 'downloading' || journal.status === 'verified') {
+                if (journal.operationType !== 'install') throw new Error('Неверный тип раннего журнала установки.');
+                const downloads = path.resolve(USER_DATA, 'downloads');
+                const prefix = `${journal.id}-`;
+                const entries = await fs.promises.readdir(downloads).catch(error => error.code === 'ENOENT' ? [] : Promise.reject(error));
+                for (const entry of entries) if (entry.startsWith(prefix) && entry.endsWith('.part')) await fs.promises.rm(path.join(downloads, entry), { force: true });
+                const expectedStaging = path.join(expectedTarget, `.tempest-staging-${journal.id}`);
+                const expectedRollback = path.join(expectedTarget, `.tempest-rollback-${journal.id}`);
+                if (journal.stagingDirectory && path.resolve(journal.stagingDirectory).toLowerCase() !== expectedStaging.toLowerCase()) throw new Error('Недопустимый staging path в журнале.');
+                if (journal.rollbackDirectory && path.resolve(journal.rollbackDirectory).toLowerCase() !== expectedRollback.toLowerCase()) throw new Error('Недопустимый rollback path в журнале.');
+                await fs.promises.rm(expectedStaging, { recursive: true, force: true });
+                await fs.promises.rm(expectedRollback, { recursive: true, force: true });
+                journal.status = 'rolled_back'; journal.recoveredAt = new Date().toISOString();
+                await writeJournal(journalPath, journal);
+                continue;
+            }
+            if (!Number.isSafeInteger(journal.clientVersion) || journal.clientVersion !== currentVersion) {
+                await recoverStaleJournal(journal, journalPath, currentVersion);
+                continue;
+            }
+            if (!Array.isArray(journal.files)) throw new Error('В журнале отсутствует список файлов.');
+            const rollbackDirectory = path.resolve(String(journal.rollbackDirectory || ''));
+            const expectedRollbackName = journal.operationType === 'remove' ? `.tempest-remove-rollback-${journal.id}` : `.tempest-rollback-${journal.id}`;
+            if (!isInsideDirectory(expectedTarget, rollbackDirectory) || path.dirname(rollbackDirectory).toLowerCase() !== expectedTarget.toLowerCase() || path.basename(rollbackDirectory).toLowerCase() !== expectedRollbackName.toLowerCase()) throw new Error('Папка rollback в журнале недопустима.');
+            if (journal.operationType === 'install' || journal.status === 'installing') {
+                for (const file of [...journal.files].reverse()) {
+                    if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) throw new Error('Недопустимое имя файла в журнале.');
+                    const finalPath = path.join(expectedTarget, file.fileName);
+                    const rollbackPath = path.join(rollbackDirectory, file.fileName);
+                    let rollbackExists = false;
+                    try { const stat = await fs.promises.lstat(rollbackPath); if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Rollback-файл не является обычным файлом.'); rollbackExists = true; }
+                    catch (error) { if (error.code !== 'ENOENT') throw error; }
+                    if (rollbackExists) {
+                        try {
+                            const stat = await fs.promises.lstat(finalPath);
+                            if (!stat.isFile() || stat.isSymbolicLink() || typeof file.sha256 !== 'string' || (await sha256File(finalPath)).toLowerCase() !== file.sha256.toLowerCase()) throw new Error(`Файл ${file.fileName} изменён извне; recovery остановлен.`);
+                            await fs.promises.rm(finalPath, { force: true });
+                        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+                        await fs.promises.rename(rollbackPath, finalPath);
+                    } else if (file.existed === false) {
+                        try {
+                            const stat = await fs.promises.lstat(finalPath);
+                            if (stat.isFile() && !stat.isSymbolicLink() && typeof file.sha256 === 'string' && (await sha256File(finalPath)).toLowerCase() === file.sha256.toLowerCase()) await fs.promises.rm(finalPath, { force: true });
+                        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+                    } else if (file.oldMoved === true) {
+                        throw new Error(`Не найден rollback исходного ${file.fileName}; резервная копия не будет применена автоматически.`);
+                    }
+                }
+                const registry = await readInstallRegistry();
+                if (Object.hasOwn(registry.packages, journal.packageId) && registry.packages[journal.packageId]?.transactionId === journal.id) {
+                    delete registry.packages[journal.packageId];
+                    await saveInstallRegistry(registry);
+                }
+            } else if (journal.operationType === 'remove') {
+                const restoreOriginals = journal.restoreOriginals === true;
+                for (const file of [...journal.files].reverse()) {
+                    if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) throw new Error('Недопустимое имя файла в журнале.');
+                    const finalPath = path.join(expectedTarget, file.fileName);
+                    const rollbackPath = path.join(rollbackDirectory, file.fileName);
+                    let rollbackExists = false;
+                    try { const stat = await fs.promises.lstat(rollbackPath); if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Rollback-файл не является обычным файлом.'); rollbackExists = true; }
+                    catch (error) { if (error.code !== 'ENOENT') throw error; }
+                    if (rollbackExists) {
+                        try {
+                            const stat = await fs.promises.lstat(finalPath);
+                            if (stat.isFile() && !stat.isSymbolicLink()) {
+                                if (restoreOriginals) {
+                                    if (typeof file.originalSha256 !== 'string' || (await sha256File(finalPath)).toLowerCase() !== file.originalSha256.toLowerCase()) throw new Error(`Путь ${file.fileName} занят неизвестным или изменённым файлом; recovery остановлен.`);
+                                    await fs.promises.rm(finalPath, { force: true });
+                                } else {
+                                    if (typeof file.packageSha256 === 'string' && (await sha256File(finalPath)).toLowerCase() === file.packageSha256.toLowerCase()) {
+                                        await fs.promises.rm(finalPath, { force: true });
+                                    } else {
+                                        throw new Error(`Путь ${file.fileName} занят файлом, не совпадающим с нашим; recovery остановлен.`);
+                                    }
+                                }
+                            }
+                        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+                        await fs.promises.rename(rollbackPath, finalPath);
+                    }
+                }
+                if (isPlainObject(journal.registryBackup) && journal.registryBackup.schema_version === 1 && isPlainObject(journal.registryBackup.packages)) {
+                    const current = await readInstallRegistry();
+                    const backupRecord = journal.registryBackup.packages[journal.packageId];
+                    if (backupRecord && !Object.hasOwn(current.packages, journal.packageId)) {
+                        validatePackageId(journal.packageId);
+                        current.packages[journal.packageId] = backupRecord;
+                        await saveInstallRegistry(current);
+                    }
+                }
+            } else {
+                throw new Error('Неизвестный тип транзакции.');
+            }
+            journal.status = 'recovered'; journal.recoveredAt = new Date().toISOString();
+            await writeJournal(journalPath, journal);
+        } catch (error) {
+            journal.status = 'rollback_failed'; journal.recoveryError = safeErrorMessage(error);
+            await writeJournal(journalPath, journal).catch(() => {});
+            console.error('Не удалось восстановить транзакцию:', name, error);
+        }
+    }
+}
+
+async function installPackageBundle(pkg) {
+    await assertDotaCanBeModified();
+    const target = resolveInstallDirectory(pkg.language);
+    await assertSafeInstallDirectory(target);
+    const bundle = validateVpkBundle(pkg.parts);
+    const clientVersion = getDotaClientVersion();
+    const buildId = getSteamBuildId();
+    const activeLanguage = getActiveDotaLanguage();
+    if (clientVersion === null || activeLanguage !== pkg.language) throw new Error('Версия или язык Dota 2 изменились до начала установки.');
+    if (clientVersion < pkg.min_build_id || clientVersion > pkg.max_build_id) throw new Error('Текущая версия Dota 2 несовместима с пакетом.');
+    const registry = await readInstallRegistry();
+    if (Object.hasOwn(registry.packages, pkg.id)) {
+        const status = await getPackageStatus(pkg);
+        if (status.status === 'installed' || status.status === 'legacy_installed') return { success: true, alreadyInstalled: true, message: 'Этот пакет уже установлен.' };
+        throw new Error('Для пакета уже существует запись установки. Сначала выполните безопасное удаление.');
+    }
+    for (const [otherId, record] of Object.entries(registry.packages)) {
+        validateRegistryRecord(otherId, record);
+        if (record.slot === bundle.slot && path.resolve(record.targetDirectory).toLowerCase() === path.resolve(target).toLowerCase()) {
+            throw new Error(`VPK-слот ${bundle.slot} уже занят пакетом ${otherId}. Сначала удалите его.`);
+        }
+    }
+    const tx = crypto.randomUUID();
+    const downloads = path.join(USER_DATA, 'downloads');
+    const backupDir = path.join(USER_DATA, 'backups', pkg.id, tx);
+    const txDir = path.join(USER_DATA, 'transactions');
+    const journalPath = path.join(txDir, `${tx}.json`);
+    const staging = path.join(target, `.tempest-staging-${tx}`);
+    const rollback = path.join(target, `.tempest-rollback-${tx}`);
+    await Promise.all([fs.promises.mkdir(downloads, { recursive: true }), fs.promises.mkdir(backupDir, { recursive: true }), fs.promises.mkdir(txDir, { recursive: true })]);
+    const temps = []; const ops = [];
+    const journal = {
+        id: tx, operationType: 'install', packageId: pkg.id, language: pkg.language,
+        clientVersion, buildId, slot: bundle.slot, status: 'downloading', targetDirectory: target,
+        backupDirectory: backupDir, stagingDirectory: staging, rollbackDirectory: rollback,
+        createdAt: new Date().toISOString(), files: pkg.parts.map(part => ({
+            fileName: part.file_name, sha256: part.sha256.toLowerCase(), downloadPath: path.join(downloads, `${tx}-${part.file_name}.part`),
+            existed: null, oldMoved: false, newMoved: false
+        }))
+    };
+    await writeJournal(journalPath, journal);
+    try {
+        for (let i = 0; i < pkg.parts.length; i++) {
+            const part = pkg.parts[i]; const tempPath = journal.files[i].downloadPath;
+            temps.push(tempPath); await downloadAndVerifyPart(part, tempPath);
+        }
+        await assertDotaCanBeModified();
+        await assertSafeInstallDirectory(target);
+        if (getDotaClientVersion() !== clientVersion || getSteamBuildId() !== buildId || getActiveDotaLanguage() !== activeLanguage) throw new Error('Dota 2 обновилась или изменила язык во время загрузки. Установка отменена.');
+        journal.status = 'verified'; await writeJournal(journalPath, journal);
+        await fs.promises.mkdir(staging); await fs.promises.mkdir(rollback);
+        for (let i = 0; i < pkg.parts.length; i++) {
+            const part = pkg.parts[i]; const finalPath = path.join(target, part.file_name);
+            const stagedPath = path.join(staging, part.file_name); const rollbackPath = path.join(rollback, part.file_name);
+            const backupPath = path.join(backupDir, part.file_name);
+            await fs.promises.copyFile(temps[i], stagedPath, fs.constants.COPYFILE_EXCL);
+            let existed = false; let originalSha256 = null;
+            try {
+                const stat = await fs.promises.lstat(finalPath);
+                if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Целевой файл ${part.file_name} не является обычным файлом.`);
+                existed = true; originalSha256 = await sha256File(finalPath);
+                await fs.promises.copyFile(finalPath, backupPath, fs.constants.COPYFILE_EXCL);
+                if ((await sha256File(backupPath)).toLowerCase() !== originalSha256.toLowerCase()) throw new Error(`Не удалось проверить резервную копию ${part.file_name}.`);
+            } catch (error) { if (error.code !== 'ENOENT') throw error; }
+            const operation = { fileName: part.file_name, sha256: part.sha256.toLowerCase(), finalPath, stagedPath, rollbackPath, backupPath: existed ? backupPath : null, existed, originalSha256, oldMoved: false, newMoved: false };
+            ops.push(operation);
+            Object.assign(journal.files[i], { existed, rollbackPath, backupPath: operation.backupPath, originalSha256 });
+            await writeJournal(journalPath, journal);
+        }
+        journal.status = 'installing'; await writeJournal(journalPath, journal);
+        for (let i = 0; i < ops.length; i++) {
+            const operation = ops[i];
+            if (operation.existed) { await fs.promises.rename(operation.finalPath, operation.rollbackPath); operation.oldMoved = true; journal.files[i].oldMoved = true; await writeJournal(journalPath, journal); }
+            await fs.promises.rename(operation.stagedPath, operation.finalPath); operation.newMoved = true; journal.files[i].newMoved = true; await writeJournal(journalPath, journal);
+        }
+        const files = [];
+        for (const operation of ops) files.push({ fileName: operation.fileName, sha256: operation.sha256, originalBackup: operation.backupPath, originalSha256: operation.originalSha256 });
+        registry.packages[pkg.id] = { packageId: pkg.id, packageVersion: pkg.version, language: pkg.language, slot: bundle.slot, targetDirectory: target, backupDirectory: backupDir, transactionId: tx, clientVersion, buildId, installedAt: new Date().toISOString(), files };
+        await saveInstallRegistry(registry);
+        journal.status = 'committed'; journal.completedAt = new Date().toISOString(); await writeJournal(journalPath, journal);
+        await fs.promises.rm(rollback, { recursive: true, force: true }).catch(error => console.warn('Не удалось очистить rollback:', error));
+        await fs.promises.rm(staging, { recursive: true, force: true }).catch(error => console.warn('Не удалось очистить staging:', error));
+        return { success: true, message: 'VPK-бандл проверен и установлен.', packageId: pkg.id, files: pkg.parts.map(part => part.file_name), installDirectory: target, clientVersion, buildId };
+    } catch (error) {
+        const errors = []; let failed = false;
+        try {
+            const current = await readInstallRegistry();
+            if (Object.hasOwn(current.packages, pkg.id) && current.packages[pkg.id]?.transactionId === tx) { delete current.packages[pkg.id]; await saveInstallRegistry(current); }
+        } catch (registryError) { failed = true; errors.push(`реестр: ${registryError.message}`); }
+        for (const operation of [...ops].reverse()) {
+            try {
+                if (operation.newMoved && fs.existsSync(operation.finalPath)) {
+                    const stat = await fs.promises.lstat(operation.finalPath);
+                    if (!stat.isFile() || stat.isSymbolicLink() || (await sha256File(operation.finalPath)).toLowerCase() !== operation.sha256) throw new Error('текущий файл изменён извне, автоматическое удаление запрещено');
+                    await fs.promises.rm(operation.finalPath, { force: true });
+                }
+                if (operation.oldMoved && fs.existsSync(operation.rollbackPath)) {
+                    if (fs.existsSync(operation.finalPath)) throw new Error('путь занят при восстановлении оригинала');
+                    await fs.promises.rename(operation.rollbackPath, operation.finalPath);
+                }
+            } catch (rollbackError) { failed = true; errors.push(`${operation.fileName}: ${rollbackError.message}`); }
+        }
+        if (!failed) {
+            await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => {});
+            await fs.promises.rm(rollback, { recursive: true, force: true }).catch(() => {});
+            await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
+        }
+        journal.status = failed ? 'rollback_failed' : 'rolled_back'; journal.error = error.message; journal.rollbackErrors = errors;
+        await writeJournal(journalPath, journal).catch(() => {});
+        if (failed) throw new Error(`Установка не удалась, откат требует ручного восстановления. Журнал: ${journalPath}. ${errors.join('; ')}`);
+        throw error;
+    } finally {
+        for (const tempPath of temps) await fs.promises.rm(tempPath, { force: true }).catch(() => {});
+    }
+}
+registerIpcHandler('package:download', async (_event, id) => {
+    let acquired = false;
+    try {
+        validatePackageId(id);
+        if (activePackageOperations.size) throw new Error('Другая операция с модами уже выполняется.');
+        activePackageOperations.add(id); acquired = true;
+        await ensureNoPendingTransactions();
+        if (!dotaPath) { const found = await findDotaInstallation(); if (!found.success) throw new Error(found.message); }
+        const catalog = await getCatalogInternal(); if (!catalog.success) throw new Error(catalog.message);
+        const pkg = catalog.catalog.packages.find(item => item.id === id); if (!pkg) throw new Error('Пакет не найден в проверенном каталоге.');
+        const clientVersion = getDotaClientVersion(); if (clientVersion === null) throw new Error('Не удалось определить ClientVersion Dota 2.');
+        if (clientVersion < pkg.min_build_id || clientVersion > pkg.max_build_id) throw new Error(`Пакет несовместим с ClientVersion ${clientVersion}; поддерживается ${pkg.min_build_id}–${pkg.max_build_id}.`);
+        const language = getActiveDotaLanguage(); if (!language) throw new Error('Язык Dota 2 не удалось определить по UserConfig.language в appmanifest_570.acf. Установка остановлена.');
+        if (language !== pkg.language) throw new Error(`Язык пакета (${pkg.language}) не совпадает с языком Dota 2 (${language}).`);
+        return await installPackageBundle(pkg);
+    } catch (error) { console.error('Ошибка установки:', error); return { success: false, message: safeErrorMessage(error) }; }
+    finally { if (acquired) activePackageOperations.delete(id); }
+});
+
+async function removePackageBundle(id) {
+    await assertDotaCanBeModified();
+    const registry = await readInstallRegistry();
+    if (!Object.hasOwn(registry.packages, id)) return { success: true, alreadyRemoved: true, message: 'Пакет не зарегистрирован как установленный.' };
+    const record = registry.packages[id]; validateRegistryRecord(id, record);
+    const target = path.resolve(record.targetDirectory); await assertSafeInstallDirectory(target);
+    const currentVersion = getDotaClientVersion();
+    const legacy = !Number.isSafeInteger(record.clientVersion);
+    const sameVersion = !legacy && currentVersion !== null && record.clientVersion === currentVersion;
+    const scanned = []; const untouchedFiles = [];
+    for (const file of record.files) {
+        const currentPath = path.join(target, file.fileName);
+        let exists = false; let skipCurrent = false;
+        try {
+            const stat = await fs.promises.lstat(currentPath);
+            if (!stat.isFile() || stat.isSymbolicLink()) skipCurrent = true;
+            else { exists = true; const currentHash = await sha256FileCached(currentPath); if (currentHash.toLowerCase() !== file.sha256.toLowerCase()) skipCurrent = true; }
+        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+        if (skipCurrent) { exists = false; untouchedFiles.push(file.fileName); }
+        scanned.push({ file, fileName: file.fileName, currentPath, exists, skipCurrent });
+    }
+    const restoreOriginals = sameVersion && untouchedFiles.length === 0;
+    const actions = [];
+    for (const item of scanned) {
+        const file = item.file; let backupExists = false;
+        if (restoreOriginals && file.originalBackup) {
+            try {
+                const stat = await fs.promises.lstat(file.originalBackup);
+                if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Резервная копия ${file.fileName} повреждена.`);
+                backupExists = true;
+                if ((await sha256File(file.originalBackup)).toLowerCase() !== file.originalSha256.toLowerCase()) throw new Error(`Резервная копия ${file.fileName} повреждена.`);
+            } catch (error) { if (error.code !== 'ENOENT') throw error; }
+            if (file.originalBackup && !backupExists) throw new Error(`Не найдена резервная копия исходного ${file.fileName}. Удаление остановлено.`);
+        }
+        actions.push({ fileName: item.fileName, currentPath: item.currentPath, originalBackup: restoreOriginals ? (file.originalBackup || null) : null, exists: item.exists, backupExists, skipCurrent: item.skipCurrent });
+    }
+    const tx = crypto.randomUUID(); const txDirectory = path.join(USER_DATA, 'transactions');
+    const journalPath = path.join(txDirectory, `${tx}.json`);
+    const rollbackDirectory = path.join(target, `.tempest-remove-rollback-${tx}`);
+    await fs.promises.mkdir(txDirectory, { recursive: true }); await fs.promises.mkdir(rollbackDirectory);
+    const registryBackup = JSON.parse(JSON.stringify(registry));
+    const journal = {
+        id: tx, operationType: 'remove', packageId: id, language: record.language,
+        clientVersion: currentVersion, buildId: getSteamBuildId(), status: 'removing',
+        targetDirectory: target, rollbackDirectory, restoreOriginals, legacyRecord: legacy, staleRecord: !legacy && !sameVersion,
+        registryBackup, createdAt: new Date().toISOString(),
+        files: actions.map((action, index) => ({
+            fileName: action.fileName, movedCurrent: false, restoredBackup: false,
+            hadCurrent: action.exists, hadBackup: action.backupExists, skippedModified: action.skipCurrent,
+            originalBackup: action.originalBackup, originalSha256: restoreOriginals ? (record.files[index].originalSha256 || null) : null,
+            packageSha256: record.files[index].sha256
+        }))
+    };
+    try {
+        await writeJournal(journalPath, journal);
+        for (let index = 0; index < actions.length; index++) {
+            const action = actions[index]; const journalFile = journal.files[index];
+            if (action.exists) { await fs.promises.rename(action.currentPath, path.join(rollbackDirectory, action.fileName)); journalFile.movedCurrent = true; await writeJournal(journalPath, journal); }
+            if (restoreOriginals && action.backupExists) {
+                if (fs.existsSync(action.currentPath)) throw new Error(`Путь ${action.fileName} неожиданно занят.`);
+                await fs.promises.copyFile(action.originalBackup, action.currentPath, fs.constants.COPYFILE_EXCL);
+                journalFile.restoredBackup = true; await writeJournal(journalPath, journal);
+            }
+        }
+        delete registry.packages[id]; await saveInstallRegistry(registry);
+        journal.status = 'removed'; journal.completedAt = new Date().toISOString(); await writeJournal(journalPath, journal);
+        await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(error => console.warn('Не удалось очистить rollback удаления:', error));
+        if (restoreOriginals) await fs.promises.rm(record.backupDirectory, { recursive: true, force: true }).catch(error => console.warn('Не удалось очистить backup:', error));
+        const message = restoreOriginals ? 'Мод удалён. Исходные файлы текущей версии восстановлены.' : `Мод удалён безопасно: старые резервные копии не применялись.${untouchedFiles.length ? ` Изменённые или неизвестные файлы оставлены без изменений: ${untouchedFiles.join(', ')}.` : ''} Запусти проверку целостности файлов Dota 2 в Steam.`;
+        return { success: true, message, packageId: id, originalsRestored: restoreOriginals, legacyRecord: legacy, staleRecord: !legacy && !sameVersion, untouchedFiles };
+    } catch (error) {
+        let failed = false; const errors = [];
+        for (let index = actions.length - 1; index >= 0; index--) {
+            const action = actions[index]; const journalFile = journal.files[index];
+            try {
+                if (journalFile.restoredBackup) {
+                    const stat = await fs.promises.lstat(action.currentPath);
+                    if (!stat.isFile() || stat.isSymbolicLink() || (await sha256File(action.currentPath)).toLowerCase() !== journalFile.originalSha256.toLowerCase()) throw new Error('восстановленный файл изменён извне');
+                    await fs.promises.rm(action.currentPath, { force: true });
+                }
+                if (journalFile.movedCurrent) {
+                    const rollbackPath = path.join(rollbackDirectory, action.fileName);
+                    if (fs.existsSync(rollbackPath)) { if (fs.existsSync(action.currentPath)) throw new Error('путь занят при возврате файла'); await fs.promises.rename(rollbackPath, action.currentPath); }
+                }
+            } catch (rollbackError) { failed = true; errors.push(`${action.fileName}: ${rollbackError.message}`); }
+        }
+        if (!failed) await saveInstallRegistry(registryBackup).catch(registryError => { failed = true; errors.push(`реестр: ${registryError.message}`); });
+        journal.status = failed ? 'rollback_failed' : 'remove_rolled_back'; journal.error = error.message; journal.rollbackErrors = errors;
+        await writeJournal(journalPath, journal).catch(() => {});
+        if (failed) throw new Error(`Удаление прервано; откат требует восстановления. Журнал: ${journalPath}. ${errors.join('; ')}`);
+        throw error;
+    }
+}
+registerIpcHandler('package:remove', async (_event, id) => {
+    let acquired = false;
+    try {
+        validatePackageId(id);
+        if (activePackageOperations.size) throw new Error('Другая операция с модами уже выполняется.');
+        activePackageOperations.add(id); acquired = true;
+        await ensureNoPendingTransactions();
+        if (!dotaPath) { const found = await findDotaInstallation(); if (!found.success) throw new Error(found.message); }
+        return await removePackageBundle(id);
+    } catch (error) { console.error('Ошибка удаления:', error); return { success: false, message: safeErrorMessage(error) }; }
+    finally { if (acquired) activePackageOperations.delete(id); }
+});
+
+registerIpcHandler('dota:launch',async()=>{
+    if(!dotaPath){const f=await findDotaInstallation();if(!f.success)return f;}
+    const exe=steamPath&&path.join(steamPath,'steam.exe');if(!exe||!fs.existsSync(exe))return {success:false,message:'Не удалось определить Steam для найденной игры.'};
+    try{const child=spawn(exe,['-applaunch','570'],{detached:true,stdio:'ignore',windowsHide:true});child.once('error',e=>console.error('Ошибка запуска Steam:',e));child.unref();return {success:true,message:'Команда запуска Dota 2 отправлена Steam.'};}
+    catch(e){console.error('Ошибка запуска Dota 2:',e);return {success:false,message:'Не удалось отправить команду запуска Dota 2 в Steam.'};}
+});
+registerIpcHandler('dota:version',async()=>{if(!dotaPath){const f=await findDotaInstallation();if(!f.success)return f;}const cv=getDotaClientVersion();if(cv===null)return {success:false,message:'Не удалось прочитать ClientVersion из steam.inf.'};return {success:true,clientVersion:cv,buildId:getSteamBuildId(),language:getActiveDotaLanguage()};});
+
+if(gotSingleInstanceLock){
+    app.whenReady().then(async () => {
+        initializePaths();
+        const discovery = await findDotaInstallation();
+        if (!discovery.success) console.warn('Dota 2 не обнаружена до recovery:', discovery.message);
+        try { await recoverTransactions(); }
+        catch (error) { console.error('Recovery отложен из-за ошибки:', error); }
+        createWindow();
+    }).catch(error => { console.error('Ошибка инициализации TempestCore:', error); app.quit(); });
+    app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
+    app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+}

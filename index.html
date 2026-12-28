@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none';">
+    <title>TempestCore</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="./renderer.js" defer></script>
+</head>
+<body>
+<main class="app">
+    <header class="top-panel">
+        <div class="logo">TEMPEST<span>CORE</span></div>
+        <nav>
+            <a href="#" class="active" data-page="dashboard">Dashboard</a>
+            <a href="#" data-page="launcher">Launcher</a>
+            <a href="#" data-page="optimizer">Optimizer</a>
+            <a href="#" data-page="statistics">Statistics</a>
+            <a href="#" data-page="skins">Skin Studio</a>
+        </nav>
+        <div class="profile">TC</div>
+    </header>
+
+    <div class="page active-page" id="dashboard">
+        <section class="welcome">
+            <div><p class="eyebrow">YOUR DOTA 2 COMPANION</p><h1>Welcome back.</h1><p class="subtitle">Your personal Dota 2 command center.</p></div>
+            <div class="game-status"><span class="status-dot" id="gameDot"></span><div><strong>DOTA 2</strong><small id="gameStatus">Статус не определён</small></div></div>
+        </section>
+        <section class="monitor-grid">
+            <article class="panel match-panel"><div class="panel-heading"><h2>Последняя игра</h2><span class="tag">MATCH</span></div><div class="empty-state"><div class="empty-icon">D</div><strong>Нет данных о матчах</strong><p>Здесь появится информация о твоей последней игре.</p></div></article>
+            <article class="panel system-panel">
+                <div class="panel-heading"><h2>Мониторинг системы</h2><span class="tag">LIVE</span></div>
+                <div class="system-stats">
+                    <div class="stat"><span>CPU</span><strong id="cpuUsage">--%</strong><div class="progress"><div id="cpuBar"></div></div></div>
+                    <div class="stat"><span>GPU</span><strong id="gpuUsage">--%</strong><div class="progress"><div id="gpuBar"></div></div></div>
+                    <div class="stat"><span>GPU TEMP</span><strong id="gpuTemp">-- °C</strong><div class="progress"><div id="gpuTempBar"></div></div></div>
+                    <div class="stat"><span>RAM</span><strong id="ramUsage">-- / -- GB</strong><div class="progress"><div id="ramBar"></div></div></div>
+                    <div class="stat"><span>VRAM</span><strong id="vramUsage">-- / -- GB</strong><div class="progress"><div id="vramBar"></div></div></div>
+                </div>
+                <p class="note" id="monitorStatus">Получение системных данных...</p>
+            </article>
+        </section>
+        <section class="panel heroes-panel"><div class="panel-heading"><div><h2>Любимые герои</h2><p>Твои три самых часто используемых героя</p></div><span class="tag">TOP 3</span></div><div class="heroes-grid"><div class="hero hero-side"><div class="hero-placeholder">02</div><strong>Второй герой</strong><small>Нет данных</small></div><div class="hero hero-main"><div class="hero-placeholder">01</div><strong>Первый герой</strong><small>Нет данных</small></div><div class="hero hero-side"><div class="hero-placeholder">03</div><strong>Третий герой</strong><small>Нет данных</small></div></div></section>
+        <section class="bottom-grid">
+            <article class="panel bottom-card"><div class="panel-heading"><h2>TempestCore</h2><span class="tag">APP</span></div><strong class="version">v0.3.0</strong><p>История изменений и информация о приложении.</p></article>
+            <article class="panel bottom-card"><div class="panel-heading"><h2>Обновление Dota 2</h2><span class="tag">STEAM</span></div><strong class="version" id="dashboardBuild">Не проверено</strong><p>ClientVersion установленной игры.</p></article>
+            <article class="panel bottom-card"><div class="panel-heading"><h2>Система</h2><span class="tag">STATUS</span></div><strong class="version" id="clock">--:--:--</strong><p id="date">Загрузка даты...</p></article>
+        </section>
+    </div>
+
+    <div class="page" id="launcher">
+        <section class="welcome"><div><p class="eyebrow">GAME MANAGEMENT</p><h1>Dota 2 Launcher</h1><p class="subtitle">Управление запуском и установкой игры.</p></div><div class="game-status"><span class="status-dot" id="launcherDot"></span><div><strong>STEAM</strong><small id="steamStatus">Ожидание проверки</small></div></div></section>
+        <section class="panel launcher-panel"><div class="panel-heading"><h2>Управление игрой</h2><span class="tag">DOTA 2</span></div><div class="launcher-content"><div class="launcher-icon">D</div><h2>Dota 2</h2><p id="launcherStatus">Игра ещё не обнаружена.</p><div class="game-path"><span>Путь к игре</span><p id="gamePath">Не определён</p></div><div class="launcher-buttons"><button id="findDota">Найти Dota 2</button><button id="launchDota" class="primary-button" disabled>Запустить игру</button><button id="checkVersion">Проверить версию</button></div><div class="build-info"><span>ClientVersion:</span><strong id="buildId">Неизвестен</strong></div></div></section>
+        <section class="panel launcher-info"><h2>Информация</h2><p>TempestCore использует Steam для запуска Dota 2. Для работы лаунчера Steam должен быть установлен.</p></section>
+    </div>
+
+    <div class="page" id="optimizer">
+        <section class="welcome"><div><p class="eyebrow">PERFORMANCE</p><h1>Optimizer</h1><p class="subtitle">Каталог оптимизаций Dota 2.</p></div></section>
+        <section class="panel placeholder-panel"><div class="panel-heading"><div><h2>Удалённый каталог</h2><p>Пакеты оптимизаций из официального репозитория TempestCore.</p></div><span class="tag" id="catalogVersion">VERSION --</span></div>
+            <div class="catalog-connection"><span class="status-dot" id="catalogDot"></span><div><strong id="catalogStatus">Ожидание подключения...</strong><p class="note" id="catalogUpdated">Каталог ещё не загружен.</p></div></div>
+            <button id="refreshCatalog" class="primary-button">Обновить каталог</button>
+        </section>
+        <section class="panel placeholder-panel package-list-panel"><div class="panel-heading"><h2>Доступные оптимизации</h2><span class="tag" id="packageCount">0 PACKAGES</span></div><div id="catalogPackages" class="package-list"><div class="empty-state"><strong>Загрузка каталога</strong><p>Получаем список доступных пакетов.</p></div></div></section>
+        <p class="note catalog-footnote">Пакеты будут проверяться на совместимость с установленной версией Dota 2.</p>
+    </div>
+
+    <div class="page" id="statistics"><section class="welcome"><div><p class="eyebrow">MATCH ANALYTICS</p><h1>Statistics</h1><p class="subtitle">Твоя игровая статистика.</p></div></section><section class="panel placeholder-panel"><h2>Statistics</h2><p>Раздел находится в разработке.</p></section></div>
+    <div class="page" id="skins"><section class="welcome"><div><p class="eyebrow">COSMETIC MANAGEMENT</p><h1>Skin Studio</h1><p class="subtitle">Управление косметическими модификациями.</p></div></section><section class="panel placeholder-panel"><h2>Skin Studio</h2><p>Раздел находится в разработке.</p></section></div>
+    <footer>TEMPESTCORE <span>•</span> INDEPENDENT DOTA 2 COMPANION</footer>
+</main>
+</body>
+</html>
