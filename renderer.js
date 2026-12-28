@@ -177,7 +177,7 @@ async function runPackageAction(pkg, card, action) {
         if (action === 'remove' && finalMessage) {
             if (!operationFailed && refreshed?.status !== 'not_installed') {
                 status.textContent = `Операция завершилась, но проверка всё ещё обнаруживает установку: ${refreshed?.message || 'статус неизвестен'}`;
-                status.dataset.status = 'error';
+                status.dataset.status = refreshed?.status || 'error';
             } else {
                 status.textContent = finalMessage;
                 // Keep the actual registry state so a failed removal can be retried safely.
