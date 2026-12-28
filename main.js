@@ -527,6 +527,10 @@ async function fetchDotaItemIconData(imagePath) {
     const data = await pending;
     // Do not permanently cache failures: a later open can retry a temporary CDN error.
     if (!data && DOTA_ITEM_ICON_DATA_CACHE.get(url) === pending) DOTA_ITEM_ICON_DATA_CACHE.delete(url);
+    if (data && DOTA_ITEM_ICON_DATA_CACHE.size > 512) {
+        const first = DOTA_ITEM_ICON_DATA_CACHE.keys().next().value;
+        if (first !== undefined && first !== url) DOTA_ITEM_ICON_DATA_CACHE.delete(first);
+    }
     return data;
 }
 
