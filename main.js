@@ -368,6 +368,7 @@ async function fetchOpenDotaJson(endpoint, maxBytes = 2 * 1024 * 1024) {
         await response.body?.cancel().catch(() => {});
         if (response.status === 404) throw new Error('Профиль не найден в OpenDota. Проверь SteamID и публичность профиля.');
         if (response.status === 429) throw new Error('OpenDota временно ограничила запросы. Попробуй позже.');
+        if (response.status === 522) throw new Error('OpenDota временно недоступна (HTTP 522): сервер не ответил на запрос. Подожди немного и повтори проверку.');
         throw new Error(`OpenDota вернула HTTP ${response.status}.`);
     }
     if (new URL(response.url).hostname !== 'api.opendota.com') throw new Error('Ответ получен с недоверенного сервера.');
