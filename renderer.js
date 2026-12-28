@@ -237,7 +237,7 @@ async function findDota() {
         } else {
             setLauncherStatus(result?.message || 'Dota 2 не найдена. Проверь установку Steam.', false); setText('gamePath', 'Не определён');
             const pathEl = $('gamePath'); if (pathEl) pathEl.title = '';
-            setText('buildId', 'Неизвестен'); setText('dashboardBuild', 'Не проверено'); setDisabled('launchDota', true); setDisabled('openDotaFolder', true);
+            setText('buildId', 'Неизвестен'); setText('dashboardBuild', 'Не проверено'); setDisabled('launchDota', true);
         }
     } catch (error) { console.error('Ошибка поиска Dota 2:', error); setLauncherStatus(`Ошибка поиска: ${errorMessage(error)}`, false); setDisabled('launchDota', true); setDisabled('openDotaFolder', true); }
     finally { if (button) { button.disabled = false; button.textContent = 'Найти Dota 2'; } }
