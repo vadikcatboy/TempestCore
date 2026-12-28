@@ -116,3 +116,38 @@ button:focus-visible, nav a:focus-visible { outline: 2px solid #9999cc; outline-
   .optimization-footer { align-items: flex-start; flex-direction: column; }
   .optimization-package-list .package-actions .primary-button { min-width: 100%; }
 }
+
+
+/* PLAYER STATISTICS */
+.statistics-connect .panel-heading p { color: #9999aa; font-size: 13px; margin-top: 7px; }
+.statistics-connect-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.statistics-connect-row input { flex: 1 1 360px; min-width: 220px; padding: 12px 14px; color: #f3f3f7; background: #19191f; border: 1px solid #505064; border-radius: 7px; font: inherit; font-size: 13px; outline: none; }
+.statistics-connect-row input:focus { border-color: #9999cc; }
+.statistics-connect-row button { min-width: 112px; }
+.statistics-status { margin-top: 13px; color: #9292a2; font-size: 12px; }
+.statistics-status.error { color: #e19a9a; }
+.statistics-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 17px; padding-top: 15px; border-top: 1px solid #393943; }
+.statistics-profile strong { font-size: 14px; }
+.statistics-profile span { color: #9292a2; font-size: 12px; }
+.statistics-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.statistics-metric { display: flex; flex-direction: column; gap: 10px; min-height: 105px; }
+.statistics-metric span { color: #9999aa; font-size: 12px; }
+.statistics-metric strong { font-size: 27px; }
+.statistics-data-grid { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 14px; }
+.statistics-list-panel { min-width: 0; }
+.statistics-list { display: flex; flex-direction: column; margin-top: 15px; }
+.statistics-row { display: flex; flex-direction: column; gap: 5px; padding: 13px 2px; border-top: 1px solid #393943; min-width: 0; }
+.statistics-row strong { font-size: 13px; overflow-wrap: anywhere; }
+.statistics-row small { color: #9292a2; font-size: 11px; line-height: 1.5; }
+.statistics-row small.win { color: #91c9a0; }
+.statistics-row small.loss { color: #d99595; }
+.statistics-empty { color: #9292a2; font-size: 12px; padding: 12px 2px; }
+.statistics-disclaimer { margin-top: 0; }
+@media (max-width: 900px) {
+  .statistics-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .statistics-data-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .statistics-connect-row { flex-direction: column; }
+  .statistics-connect-row input, .statistics-connect-row button { width: 100%; }
+}
