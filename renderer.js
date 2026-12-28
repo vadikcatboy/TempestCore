@@ -576,6 +576,47 @@ function createStatisticsDetailSection(title, entries, emptyMessage) {
     section.append(heading, list);
     return section;
 }
+function createStatisticsItemSection(title, entries, emptyMessage) {
+    const section = document.createElement('section');
+    section.className = 'statistics-match-detail-section statistics-match-detail-item-section';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const list = document.createElement('div');
+    list.className = 'statistics-match-detail-items';
+    if (!Array.isArray(entries) || !entries.length) {
+        const empty = document.createElement('p');
+        empty.className = 'statistics-match-detail-empty';
+        empty.textContent = emptyMessage;
+        list.appendChild(empty);
+    } else {
+        for (const entry of entries) {
+            const card = document.createElement('div');
+            card.className = 'statistics-item-card';
+            card.title = entry.name || 'Предмет Dota 2';
+            if (typeof entry.iconUrl === 'string' && /^https:\/\/cdn\.cloudflare\.steamstatic\.com\/apps\/dota2\/images\/items\/[a-z0-9_]+(?:_lg)?\.png$/i.test(entry.iconUrl)) {
+                const image = document.createElement('img');
+                image.className = 'statistics-item-icon';
+                image.src = entry.iconUrl;
+                image.alt = entry.name || 'Предмет Dota 2';
+                image.loading = 'lazy';
+                image.addEventListener('error', () => {
+                    image.remove();
+                    card.classList.add('statistics-item-card-no-icon');
+                }, { once: true });
+                card.appendChild(image);
+            } else {
+                card.classList.add('statistics-item-card-no-icon');
+            }
+            const name = document.createElement('span');
+            name.className = 'statistics-item-name';
+            name.textContent = entry.name || 'Неизвестный предмет';
+            card.appendChild(name);
+            list.appendChild(card);
+        }
+    }
+    section.append(heading, list);
+    return section;
+}
 function renderStatisticsMatchDetails(container, data) {
     container.replaceChildren();
     const meta = document.createElement('p');
@@ -583,12 +624,12 @@ function renderStatisticsMatchDetails(container, data) {
     meta.textContent = `Матч #${data.matchId} · Герой: ${data.hero || 'неизвестен'} · Длительность: ${formatStatisticsDuration(data.duration)}`;
     const grid = document.createElement('div');
     grid.className = 'statistics-match-detail-grid';
-    const finalItems = (data.finalItems || []).map(item => item.name);
+    const finalItems = data.finalItems || [];
     const purchases = (data.purchases || []).map(item =>
         `${formatStatisticsDuration(item.time)} — ${item.name}${item.charges > 1 ? ` ×${item.charges}` : ''}`);
     const abilities = (data.abilities || []).map(item => `Уровень ${item.level}: ${item.name}`);
     grid.append(
-        createStatisticsDetailSection('Итоговые предметы', finalItems, 'Нет данных об итоговом инвентаре.'),
+        createStatisticsItemSection('Итоговые предметы', finalItems, 'Нет данных об итоговом инвентаре.'),
         createStatisticsDetailSection('Покупки по времени', purchases, 'Журнал покупок для этого матча недоступен.'),
         createStatisticsDetailSection('Прокачка способностей', abilities, 'Данные о прокачке для этого матча недоступны.')
     );
