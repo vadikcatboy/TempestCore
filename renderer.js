@@ -233,16 +233,28 @@ async function findDota() {
         if (result?.success) {
             setLauncherStatus('Dota 2 успешно обнаружена.', true); setText('gamePath', result.path || 'Путь не определён');
             const pathEl = $('gamePath'); if (pathEl) pathEl.title = result.path || '';
-            setDisabled('launchDota', false); await checkDotaVersion();
+            setDisabled('launchDota', false); setDisabled('openDotaFolder', false); await checkDotaVersion();
         } else {
             setLauncherStatus(result?.message || 'Dota 2 не найдена. Проверь установку Steam.', false); setText('gamePath', 'Не определён');
             const pathEl = $('gamePath'); if (pathEl) pathEl.title = '';
-            setText('buildId', 'Неизвестен'); setText('dashboardBuild', 'Не проверено'); setDisabled('launchDota', true);
+            setText('buildId', 'Неизвестен'); setText('dashboardBuild', 'Не проверено'); setDisabled('launchDota', true); setDisabled('openDotaFolder', true);
         }
-    } catch (error) { console.error('Ошибка поиска Dota 2:', error); setLauncherStatus(`Ошибка поиска: ${errorMessage(error)}`, false); setDisabled('launchDota', true); }
+    } catch (error) { console.error('Ошибка поиска Dota 2:', error); setLauncherStatus(`Ошибка поиска: ${errorMessage(error)}`, false); setDisabled('launchDota', true); setDisabled('openDotaFolder', true); }
     finally { if (button) { button.disabled = false; button.textContent = 'Найти Dota 2'; } }
 }
+async function openDotaFolder() {
+    const button = $('openDotaFolder');
+    if (button) { button.disabled = true; button.textContent = 'Открываем...'; }
+    try {
+        await window.tempest.openDotaFolder();
+    } catch (error) {
+        setLauncherStatus(errorMessage(error, 'Не удалось открыть папку игры.'), false);
+    } finally {
+        if (button) { button.disabled = false; button.textContent = 'Открыть папку игры'; }
+    }
+}
 const findDotaButton = $('findDota'); if (findDotaButton) findDotaButton.addEventListener('click', findDota);
+$('openDotaFolder')?.addEventListener('click', openDotaFolder);
 const launchDotaButton = $('launchDota');
 if (launchDotaButton) launchDotaButton.addEventListener('click', async () => {
     launchDotaButton.disabled = true; launchDotaButton.textContent = 'Запуск...'; setLauncherStatus('Отправляем запрос на запуск через Steam...');
@@ -258,5 +270,5 @@ if (checkVersionButton) checkVersionButton.addEventListener('click', async () =>
 });
 
 // INITIALIZATION
-setDisabled('launchDota', true);
+setDisabled('launchDota', true); setDisabled('openDotaFolder', true);
 findDota();
