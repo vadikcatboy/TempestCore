@@ -632,6 +632,7 @@ async function connectSteamProfile() {
     const value = input?.value.trim();
     if (!value) { setStatisticsStatus('Введи SteamID64 или ссылку на числовой Steam-профиль.', true); return; }
     const button = $('connectSteamProfile');
+    let retryableOpenDotaFailure = false;
     if (button) { button.disabled = true; button.textContent = 'Проверяем...'; }
     setStatisticsStatus('Проверяем Steam-профиль через OpenDota...');
     try {
@@ -642,8 +643,19 @@ async function connectSteamProfile() {
         await loadStatistics();
     } catch (error) {
         console.error('Ошибка подключения Steam-профиля:', error);
-        setStatisticsStatus(errorMessage(error, 'Не удалось подключить Steam-профиль.'), true);
-    } finally { if (button) { button.disabled = false; button.textContent = 'Подключить'; } }
+        const errorText = String(error?.message || error);
+        retryableOpenDotaFailure = /OpenDota временно недоступна \(HTTP 522\)/i.test(errorText);
+        if (retryableOpenDotaFailure) {
+            setStatisticsStatus('OpenDota временно не отвечает (HTTP 522). Подожди немного и нажми «Повторить». Steam ID менять не нужно.', true);
+        } else {
+            setStatisticsStatus(errorMessage(error, 'Не удалось подключить Steam-профиль.'), true);
+        }
+    } finally {
+        if (button) {
+            button.disabled = false;
+            button.textContent = retryableOpenDotaFailure ? 'Повторить' : 'Подключить';
+        }
+    }
 }
 async function disconnectSteamProfile() {
     const button = $('disconnectSteamProfile');
