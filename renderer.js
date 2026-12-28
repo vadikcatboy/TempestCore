@@ -100,13 +100,27 @@ function setPackageControls(card, state) {
     if (!state || state.success === false || status === 'registry_error') {
         install.disabled = true; install.textContent = 'Проверка недоступна'; remove.disabled = true; remove.hidden = true; return;
     }
-    if (status === 'installed' || status === 'catalog_mismatch') { install.disabled = true; install.textContent = status === 'installed' ? 'Оптимизация установлена' : 'Установлена предыдущая версия'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить'; return; }
-    if (status === 'legacy_installed') { install.disabled = true; install.textContent = 'Установлено (legacy)'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить безопасно'; return; }
-    if (status === 'modified_review') { install.disabled = true; install.textContent = 'Файлы изменены'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить безопасно'; return; }
-    if (['stale', 'stale_missing', 'legacy_missing', 'legacy_review', 'stale_review'].includes(status)) { install.disabled = true; install.textContent = 'Версия устарела'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить безопасно'; return; }
-    if (['missing', 'partial', 'catalog_mismatch_partial'].includes(status)) { install.disabled = true; install.textContent = 'Требуется удаление'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить'; return; }
-    if (status === 'not_installed') { install.disabled = false; install.textContent = 'Установить высокую оптимизацию'; remove.disabled = true; remove.hidden = true; return; }
-    install.disabled = true; install.textContent = 'Требуется проверка'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить';
+    if (status === 'installed' || status === 'catalog_mismatch') {
+        install.disabled = true;
+        install.textContent = status === 'installed' ? 'Оптимизация установлена' : 'Установлена предыдущая версия';
+        remove.disabled = false; remove.hidden = false; remove.textContent = 'Снять оптимизацию'; return;
+    }
+    if (status === 'legacy_installed' || status === 'modified_review' ||
+        ['stale', 'stale_missing', 'legacy_missing', 'legacy_review', 'stale_review'].includes(status)) {
+        install.disabled = true;
+        install.textContent = status === 'modified_review' ? 'Файлы изменены' : 'Версия устарела';
+        remove.disabled = false; remove.hidden = false; remove.textContent = 'Снять безопасно'; return;
+    }
+    if (['missing', 'partial', 'catalog_mismatch_partial'].includes(status)) {
+        install.disabled = true; install.textContent = 'Требуется удаление';
+        remove.disabled = false; remove.hidden = false; remove.textContent = 'Снять оптимизацию'; return;
+    }
+    if (status === 'not_installed') {
+        install.disabled = false; install.textContent = 'Установить высокую оптимизацию';
+        remove.disabled = true; remove.hidden = true; return;
+    }
+    install.disabled = true; install.textContent = 'Требуется проверка';
+    remove.disabled = false; remove.hidden = false; remove.textContent = 'Снять безопасно';
 }
 async function refreshPackageStatus(pkg, card) {
     const status = card.querySelector('[data-role="package-status"]');
@@ -124,12 +138,14 @@ async function refreshPackageStatus(pkg, card) {
 }
 async function runPackageAction(pkg, card, action) {
     if (!validatePackage(pkg) || activePackageOperations.has(pkg.id)) return;
+    let finalMessage = '';
+    let operationFailed = false;
     if (action === 'remove') {
         const currentStatus = card.querySelector('[data-role="package-status"]')?.dataset.status;
         const safeOnly = ['legacy_installed', 'legacy_missing', 'legacy_review', 'stale', 'stale_missing', 'stale_review', 'modified_review', 'missing', 'partial', 'catalog_mismatch_partial'].includes(currentStatus);
         const question = safeOnly
-            ? `Удалить оптимизацию «${pkg.name || pkg.id}» без применения старых резервных копий? После удаления запусти проверку целостности Dota 2 в Steam.`
-            : `Удалить оптимизацию «${pkg.name || pkg.id}» и восстановить исходные файлы текущей версии?`;
+            ? `Снять оптимизацию «${pkg.name || pkg.id}» без применения старых резервных копий? Изменённые или неизвестные файлы останутся нетронутыми. После операции запусти проверку целостности Dota 2 в Steam.`
+            : `Снять оптимизацию «${pkg.name || pkg.id}» и восстановить оригинальные VPK-файлы? Их имена останутся в папке Dota 2 — это штатные архивы игры.`;
         if (!window.confirm(question)) return;
     }
     activePackageOperations.add(pkg.id);
@@ -137,17 +153,37 @@ async function runPackageAction(pkg, card, action) {
     const status = card.querySelector('[data-role="package-status"]');
     install.disabled = true; remove.disabled = true;
     install.textContent = action === 'install' ? 'Установка...' : 'Установить высокую оптимизацию';
-    remove.textContent = action === 'remove' ? 'Удаление...' : 'Удалить оптимизацию';
+    remove.textContent = action === 'remove' ? 'Снимаем...' : 'Снять оптимизацию';
     try {
-        status.textContent = action === 'install' ? 'Подготовка и проверка файлов пакета...' : 'Проверка файлов и безопасное удаление...';
-        const result = action === 'install' ? await window.tempest.downloadPackage(pkg.id) : await window.tempest.removePackage(pkg.id);
-        if (!result || result.success !== true) throw new Error(result?.message || (action === 'install' ? 'Не удалось установить пакет.' : 'Не удалось удалить пакет.'));
-        status.textContent = result.message || (action === 'install' ? 'Пакет успешно установлен.' : 'Пакет удалён.');
-    } catch (error) { status.textContent = errorMessage(error, action === 'install' ? 'Ошибка установки.' : 'Ошибка удаления.'); console.error(`Ошибка операции ${action} для ${pkg.id}:`, error); }
-    finally {
+        status.textContent = action === 'install'
+            ? 'Подготовка и проверка файлов пакета...'
+            : 'Проверка VPK и восстановление оригинальных игровых файлов...';
+        const result = action === 'install'
+            ? await window.tempest.downloadPackage(pkg.id)
+            : await window.tempest.removePackage(pkg.id);
+        if (!result || result.success !== true) throw new Error(result?.message || (action === 'install' ? 'Не удалось установить пакет.' : 'Не удалось снять оптимизацию.'));
+        finalMessage = result.message || (action === 'install' ? 'Пакет успешно установлен.' : 'Оптимизация снята.');
+        status.textContent = finalMessage;
+    } catch (error) {
+        operationFailed = true;
+        finalMessage = errorMessage(error, action === 'install' ? 'Ошибка установки.' : 'Ошибка удаления.');
+        status.textContent = finalMessage;
+        console.error(`Ошибка операции ${action} для ${pkg.id}:`, error);
+    } finally {
         activePackageOperations.delete(pkg.id);
-        install.textContent = 'Установить высокую оптимизацию'; remove.textContent = 'Удалить оптимизацию';
-        await refreshPackageStatus(pkg, card);
+        install.textContent = 'Установить высокую оптимизацию';
+        remove.textContent = 'Снять оптимизацию';
+        const refreshed = await refreshPackageStatus(pkg, card);
+        if (action === 'remove' && finalMessage) {
+            if (!operationFailed && refreshed?.status !== 'not_installed') {
+                status.textContent = `Операция завершилась, но проверка всё ещё обнаруживает установку: ${refreshed?.message || 'статус неизвестен'}`;
+                status.dataset.status = 'error';
+            } else {
+                status.textContent = finalMessage;
+                // Keep the actual registry state so a failed removal can be retried safely.
+                if (operationFailed && refreshed?.status) status.dataset.status = refreshed.status;
+            }
+        }
     }
 }
 function renderPackages(packages) {

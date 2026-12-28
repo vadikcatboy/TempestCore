@@ -1391,7 +1391,7 @@ async function removePackageBundle(id) {
             } catch (error) { if (error.code !== 'ENOENT') throw error; }
             if (file.originalBackup && !backupExists) throw new Error(`Не найдена резервная копия исходного ${file.fileName}. Удаление остановлено.`);
         }
-        actions.push({ fileName: item.fileName, currentPath: item.currentPath, originalBackup: restoreOriginals ? (file.originalBackup || null) : null, exists: item.exists, backupExists, skipCurrent: item.skipCurrent });
+        actions.push({ fileName: item.fileName, currentPath: item.currentPath, originalBackup: restoreOriginals ? (file.originalBackup || null) : null, originalSha256: restoreOriginals ? (file.originalSha256 || null) : null, exists: item.exists, backupExists, skipCurrent: item.skipCurrent });
     }
     const tx = crypto.randomUUID(); const txDirectory = path.join(USER_DATA, 'transactions');
     const journalPath = path.join(txDirectory, `${tx}.json`);
@@ -1414,19 +1414,52 @@ async function removePackageBundle(id) {
         await fs.promises.mkdir(rollbackDirectory);
         for (let index = 0; index < actions.length; index++) {
             const action = actions[index]; const journalFile = journal.files[index];
-            if (action.exists) { await fs.promises.rename(action.currentPath, path.join(rollbackDirectory, action.fileName)); journalFile.movedCurrent = true; await writeJournal(journalPath, journal); }
+            if (action.exists) {
+                await fs.promises.rename(action.currentPath, path.join(rollbackDirectory, action.fileName));
+                journalFile.movedCurrent = true;
+                await writeJournal(journalPath, journal);
+            }
             if (restoreOriginals && action.backupExists) {
                 if (fs.existsSync(action.currentPath)) throw new Error(`Путь ${action.fileName} неожиданно занят.`);
                 await fs.promises.copyFile(action.originalBackup, action.currentPath, fs.constants.COPYFILE_EXCL);
-                journalFile.restoredBackup = true; await writeJournal(journalPath, journal);
+                journalFile.restoredBackup = true;
+                await writeJournal(journalPath, journal);
+
+                // Do not commit the uninstall until the restored original is verified.
+                const restoredStat = await fs.promises.lstat(action.currentPath);
+                if (!restoredStat.isFile() || restoredStat.isSymbolicLink() ||
+                    (await sha256File(action.currentPath)).toLowerCase() !== action.originalSha256.toLowerCase()) {
+                    throw new Error(`Не удалось подтвердить восстановление исходного файла ${action.fileName}.`);
+                }
             }
         }
+
+        const removedFiles = [];
+        const restoredFiles = [];
+        for (const action of actions) {
+            if (restoreOriginals && action.backupExists) {
+                restoredFiles.push(action.fileName);
+            } else if (action.exists) {
+                try {
+                    await fs.promises.lstat(action.currentPath);
+                    throw new Error(`Файл оптимизации ${action.fileName} всё ещё находится на месте после удаления.`);
+                } catch (error) {
+                    if (error.code !== 'ENOENT') throw error;
+                }
+                removedFiles.push(action.fileName);
+            }
+        }
+
         delete registry.packages[id]; await saveInstallRegistry(registry);
         journal.status = 'removed'; journal.completedAt = new Date().toISOString(); await writeJournal(journalPath, journal);
         await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(error => console.warn('Не удалось очистить rollback удаления:', error));
         if (restoreOriginals) await fs.promises.rm(record.backupDirectory, { recursive: true, force: true }).catch(error => console.warn('Не удалось очистить backup:', error));
-        const message = restoreOriginals ? 'Мод удалён. Исходные файлы текущей версии восстановлены.' : `Мод удалён безопасно: старые резервные копии не применялись.${untouchedFiles.length ? ` Изменённые или неизвестные файлы оставлены без изменений: ${untouchedFiles.join(', ')}.` : ''} Запусти проверку целостности файлов Dota 2 в Steam.`;
-        return { success: true, message, packageId: id, originalsRestored: restoreOriginals, legacyRecord: legacy, staleRecord: !legacy && !sameVersion, untouchedFiles };
+        const message = restoreOriginals
+            ? (restoredFiles.length
+                ? `Оптимизация снята. Оригинальные игровые архивы восстановлены: ${restoredFiles.join(', ')}. Эти VPK-файлы должны оставаться в папке Dota 2 — они нужны самой игре.`
+                : `Оптимизация снята. Файлы пакета удалены: ${removedFiles.join(', ')}.`)
+            : `Оптимизация снята безопасно. Удалены файлы пакета: ${removedFiles.join(', ') || 'нет'}.${untouchedFiles.length ? ` Изменённые или неизвестные файлы оставлены без изменений: ${untouchedFiles.join(', ')}.` : ''} Запусти проверку целостности файлов Dota 2 в Steam.`;
+        return { success: true, message, packageId: id, originalsRestored: restoreOriginals, restoredFiles, removedFiles, legacyRecord: legacy, staleRecord: !legacy && !sameVersion, untouchedFiles };
     } catch (error) {
         let failed = false; const errors = [];
         for (let index = actions.length - 1; index >= 0; index--) {
