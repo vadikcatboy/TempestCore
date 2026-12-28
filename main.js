@@ -337,6 +337,7 @@ const OPENDOTA_API = 'https://api.opendota.com/api';
 const OPENDOTA_HOSTS = new Set(['api.opendota.com']);
 const STATISTICS_PROFILE_PATH = () => path.join(USER_DATA, 'statistics-profile.json');
 let cachedDotaHeroes = null;
+let cachedDotaHeroImages = null;
 let cachedDotaHeroesAt = 0;
 
 function parseSteamAccountId(input) {
@@ -411,10 +412,28 @@ let cachedDotaItemsById = null, cachedDotaItemsByKey = null;
 let cachedDotaAbilitiesById = null, cachedDotaAbilitiesByKey = null;
 let cachedDotaConstantsAt = 0;
 
-function mapStatisticsMatches(matches, heroNames) {
+function cacheDotaHeroData(list) {
+    if (!Array.isArray(list)) return;
+    const names = Object.create(null);
+    const images = Object.create(null);
+    for (const hero of list) {
+        if (!Number.isSafeInteger(hero?.id)) continue;
+        names[hero.id] = String(hero.localized_name || hero.name || `Hero #${hero.id}`);
+        if (typeof hero.name === 'string') {
+            const match = hero.name.match(/^npc_dota_hero_([a-z0-9_]+)$/);
+            if (match) images[hero.id] = `https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/${match[1]}.png`;
+        }
+    }
+    cachedDotaHeroes = names;
+    cachedDotaHeroImages = images;
+    cachedDotaHeroesAt = Date.now();
+}
+
+function mapStatisticsMatches(matches, heroNames, heroImages) {
     return matches.map(match => ({
         matchId: String(match.match_id || ''), playerSlot: Number(match.player_slot),
         hero: heroNames?.[match.hero_id] || `Герой #${match.hero_id}`,
+        heroImage: heroImages?.[match.hero_id] || null,
         startTime: Number(match.start_time) || 0, duration: Number(match.duration) || 0,
         kills: Number(match.kills) || 0, deaths: Number(match.deaths) || 0, assists: Number(match.assists) || 0,
         gpm: Number(match.gold_per_min) || 0, xpm: Number(match.xp_per_min) || 0,
@@ -467,20 +486,23 @@ registerIpcHandler('statistics:getData', async () => {
         throw new Error('OpenDota вернула неполный набор статистики.');
     }
     let heroNames = cachedDotaHeroes;
-    if (!heroNames || Date.now() - cachedDotaHeroesAt > 6 * 60 * 60 * 1000) {
+    let heroImages = cachedDotaHeroImages;
+    if (!heroNames || !heroImages || Date.now() - cachedDotaHeroesAt > 6 * 60 * 60 * 1000) {
         const list = await fetchOpenDotaJson('heroes', 1024 * 1024);
         if (Array.isArray(list)) {
-            heroNames = Object.fromEntries(list.filter(x => Number.isSafeInteger(x.id)).map(x => [x.id, String(x.localized_name || x.name || `Hero #${x.id}`)]));
-            cachedDotaHeroes = heroNames; cachedDotaHeroesAt = Date.now();
+            cacheDotaHeroData(list);
+            heroNames = cachedDotaHeroes;
+            heroImages = cachedDotaHeroImages;
         }
     }
     const totalWins = Number(wl.win) || 0, totalLosses = Number(wl.lose) || 0;
     const topHeroes = heroes.slice().sort((a,b) => (Number(b.games)||0) - (Number(a.games)||0)).slice(0, 3).map(hero => ({
         id: Number(hero.hero_id), name: heroNames?.[hero.hero_id] || `Герой #${hero.hero_id}`,
+        heroImage: heroImages?.[hero.hero_id] || null,
         games: Number(hero.games) || 0, wins: Number(hero.win) || 0,
         winrate: Number(hero.games) > 0 ? Math.round(Number(hero.win) / Number(hero.games) * 1000) / 10 : 0
     }));
-    const recentMatches = mapStatisticsMatches(matches, heroNames);
+    const recentMatches = mapStatisticsMatches(matches, heroNames, heroImages);
     return {
         success: true, connected: true, profile: saved.profile,
         totals: { wins: totalWins, losses: totalLosses, matches: totalWins + totalLosses,
@@ -497,14 +519,16 @@ registerIpcHandler('statistics:getMatches', async (_event, input) => {
     const matches = await fetchOpenDotaJson(`players/${saved.account_id}/matches?limit=${STATISTICS_HISTORY_PAGE_SIZE}&offset=${offset}&significant=0`);
     if (!Array.isArray(matches)) throw new Error('OpenDota вернула некорректную историю матчей.');
     let heroNames = cachedDotaHeroes;
-    if (!heroNames || Date.now() - cachedDotaHeroesAt > 6 * 60 * 60 * 1000) {
+    let heroImages = cachedDotaHeroImages;
+    if (!heroNames || !heroImages || Date.now() - cachedDotaHeroesAt > 6 * 60 * 60 * 1000) {
         const list = await fetchOpenDotaJson('heroes', 1024 * 1024);
         if (Array.isArray(list)) {
-            heroNames = Object.fromEntries(list.filter(x => Number.isSafeInteger(x.id)).map(x => [x.id, String(x.localized_name || x.name || `Hero #${x.id}`)]));
-            cachedDotaHeroes = heroNames; cachedDotaHeroesAt = Date.now();
+            cacheDotaHeroData(list);
+            heroNames = cachedDotaHeroes;
+            heroImages = cachedDotaHeroImages;
         }
     }
-    return { success: true, offset, matches: mapStatisticsMatches(matches, heroNames), hasMoreMatches: matches.length === STATISTICS_HISTORY_PAGE_SIZE };
+    return { success: true, offset, matches: mapStatisticsMatches(matches, heroNames, heroImages), hasMoreMatches: matches.length === STATISTICS_HISTORY_PAGE_SIZE };
 });
 registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
     const saved = await readStatisticsProfile();
@@ -547,8 +571,7 @@ registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
         if (Array.isArray(list)) {
             const hero = list.find(entry => Number(entry.id) === Number(player.hero_id));
             if (hero) heroName = String(hero.localized_name || hero.name || heroName);
-            cachedDotaHeroes = Object.fromEntries(list.filter(entry => Number.isSafeInteger(entry.id)).map(entry => [entry.id, String(entry.localized_name || entry.name || `Hero #${entry.id}`)]));
-            cachedDotaHeroesAt = Date.now();
+            cacheDotaHeroData(list);
         }
     }
     return { success: true, matchId: String(matchId), hero: heroName, duration: Number(match.duration) || 0,

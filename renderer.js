@@ -288,6 +288,37 @@ function setStatisticsHistoryStatus(message) {
     const el = $('statisticsHistoryStatus');
     if (el) el.textContent = message;
 }
+function createStatisticsHeroPortrait(source, alt, fallbackLabel, className) {
+    const makeFallback = () => {
+        const fallback = document.createElement('div');
+        fallback.className = `${className} statistics-hero-mark-fallback`;
+        fallback.textContent = typeof fallbackLabel === 'number'
+            ? String(fallbackLabel).padStart(2, '0')
+            : String(fallbackLabel || 'D').slice(0, 2).toUpperCase();
+        return fallback;
+    };
+    let url;
+    try {
+        url = new URL(source);
+        if (url.protocol !== 'https:' ||
+            url.hostname !== 'cdn.cloudflare.steamstatic.com' ||
+            !/^\/apps\/dota2\/images\/dota_react\/heroes\/[a-z0-9_]+\.png$/i.test(url.pathname)) {
+            return makeFallback();
+        }
+    } catch {
+        return makeFallback();
+    }
+    const image = document.createElement('img');
+    image.className = className;
+    image.alt = alt || 'Портрет героя';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('error', () => image.replaceWith(makeFallback()), { once: true });
+    image.src = url.href;
+    return image;
+}
+
 function renderStatisticsHero(containerId, hero, rank) {
     const container = $(containerId);
     if (!container) return;
@@ -299,9 +330,7 @@ function renderStatisticsHero(containerId, hero, rank) {
         container.appendChild(empty);
         return;
     }
-    const mark = document.createElement('div');
-    mark.className = 'statistics-hero-mark';
-    mark.textContent = String(rank).padStart(2, '0');
+    const mark = createStatisticsHeroPortrait(hero.heroImage, hero.name, rank, 'statistics-hero-mark');
     const copy = document.createElement('div');
     copy.className = 'statistics-hero-copy';
     const name = document.createElement('h3');
@@ -349,13 +378,23 @@ function createStatisticsMatchRow(match) {
     const row = document.createElement('article');
     row.className = 'statistics-match';
     row.dataset.matchId = String(match.matchId || '');
+    row.dataset.result = match.won === null ? 'unknown' : match.won ? 'win' : 'loss';
     const summary = document.createElement('button');
     summary.type = 'button';
     summary.className = 'statistics-match-summary';
     summary.dataset.matchToggle = 'true';
     summary.setAttribute('aria-expanded', 'false');
+    const heroCell = document.createElement('span');
+    heroCell.className = 'statistics-match-cell statistics-match-hero-cell';
+    heroCell.append(
+        createStatisticsHeroPortrait(match.heroImage, match.hero, match.hero, 'statistics-match-hero-portrait'),
+        Object.assign(document.createElement('strong'), {
+            className: 'statistics-match-hero-name',
+            textContent: match.hero || 'Неизвестный герой'
+        })
+    );
     summary.append(
-        createStatisticsMatchCell(match.hero || 'Неизвестный герой'),
+        heroCell,
         createStatisticsMatchCell(match.won === null ? 'Нет данных' : match.won ? 'Победа' : 'Поражение',
             `statistics-match-result ${match.won === null ? 'unknown' : match.won ? 'win' : 'loss'}`),
         createStatisticsMatchCell(`${match.kills}/${match.deaths}/${match.assists}`),
