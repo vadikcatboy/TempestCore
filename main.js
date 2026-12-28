@@ -291,8 +291,10 @@ function isSteamUpdatingDota() {
     try {
         const text = fs.readFileSync(dotaManifestPath, 'utf8');
         const m = text.match(/"StateFlags"\s+"(\d+)"/i);
-        // UpdateRunning (256) и Downloading (1048576), не UpdateRequired (2).
-        if (m && (Number(m[1]) & (256 | 1048576))) return true;
+        // Блокируем все активные/приостановленные операции Steam, но не UpdateRequired (2).
+        const activeUpdateFlags = 256 | 512 | 1024 | 2048 | 4096 | 65536 |
+            131072 | 262144 | 524288 | 1048576 | 2097152 | 4194304 | 8388608;
+        if (m && (Number(m[1]) & activeUpdateFlags)) return true;
     } catch { return true; }
     return false;
 }
