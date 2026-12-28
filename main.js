@@ -331,6 +331,121 @@ registerIpcHandler('system:getInfo', async () => {
         gpuTemperature: gpu?.temperature ?? null, vramUsed: gpu?.vramUsed ?? null, vramTotal: gpu?.vramTotal ?? null };
 });
 
+// PLAYER STATISTICS — OpenDota
+const STEAM_ID64_BASE = 76561197960265728n;
+const OPENDOTA_API = 'https://api.opendota.com/api';
+const OPENDOTA_HOSTS = new Set(['api.opendota.com']);
+const STATISTICS_PROFILE_PATH = () => path.join(USER_DATA, 'statistics-profile.json');
+let cachedDotaHeroes = null;
+let cachedDotaHeroesAt = 0;
+
+function parseSteamAccountId(input) {
+    if (typeof input !== 'string' || input.length > 300) throw new Error('Введи SteamID64 или ссылку на числовой Steam-профиль.');
+    let value = input.trim();
+    if (/^https?:\/\//i.test(value)) {
+        let url;
+        try { url = new URL(value); } catch { throw new Error('Некорректная ссылка Steam.'); }
+        if (!['steamcommunity.com', 'www.steamcommunity.com'].includes(url.hostname.toLowerCase())) throw new Error('Поддерживаются только ссылки steamcommunity.com/profiles/...');
+        const match = url.pathname.match(/^\/profiles\/(\d{17})\/?$/);
+        if (!match) throw new Error('Ссылка должна вести на числовой Steam-профиль (/profiles/...).');
+        value = match[1];
+    }
+    if (!/^\d{17}$/.test(value)) throw new Error('SteamID64 должен состоять из 17 цифр.');
+    const accountId = BigInt(value) - STEAM_ID64_BASE;
+    if (accountId <= 0n || accountId > 4294967295n) throw new Error('Этот SteamID64 имеет некорректный диапазон.');
+    return Number(accountId);
+}
+async function fetchOpenDotaJson(endpoint, maxBytes = 2 * 1024 * 1024) {
+    const url = `${OPENDOTA_API}/${endpoint}`;
+    const response = await fetchWithRedirects(url, {
+        signal: AbortSignal.timeout(20000),
+        headers: { Accept: 'application/json', 'User-Agent': 'TempestCore/0.2.0' }
+    }, 2, OPENDOTA_HOSTS);
+    if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        if (response.status === 404) throw new Error('Профиль не найден в OpenDota. Проверь SteamID и публичность профиля.');
+        if (response.status === 429) throw new Error('OpenDota временно ограничила запросы. Попробуй позже.');
+        throw new Error(`OpenDota вернула HTTP ${response.status}.`);
+    }
+    if (new URL(response.url).hostname !== 'api.opendota.com') throw new Error('Ответ получен с недоверенного сервера.');
+    try { return JSON.parse((await readResponseLimited(response, maxBytes)).toString('utf8')); }
+    catch (error) { if (error instanceof SyntaxError) throw new Error('OpenDota вернула некорректные данные.'); throw error; }
+}
+async function readStatisticsProfile() {
+    try {
+        const value = JSON.parse(await fs.promises.readFile(STATISTICS_PROFILE_PATH(), 'utf8'));
+        if (!isPlainObject(value) || value.schema_version !== 1 || !Number.isSafeInteger(value.account_id) || value.account_id <= 0 || typeof value.steamid64 !== 'string') throw new Error('invalid profile');
+        return value;
+    } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw new Error('Не удалось прочитать сохранённый Steam-профиль.');
+    }
+}
+registerIpcHandler('statistics:getProfile', async () => {
+    const saved = await readStatisticsProfile();
+    return { success: true, connected: Boolean(saved), profile: saved?.profile || null, steamid64: saved?.steamid64 || null };
+});
+registerIpcHandler('statistics:connect', async (_event, input) => {
+    const accountId = parseSteamAccountId(input);
+    const player = await fetchOpenDotaJson(`players/${accountId}`);
+    if (!isPlainObject(player) || !isPlainObject(player.profile) || Number(player.profile.account_id) !== accountId) {
+        throw new Error('OpenDota не смогла подтвердить этот профиль. Возможно, профиль закрыт или ещё не проиндексирован.');
+    }
+    const steamid64 = (STEAM_ID64_BASE + BigInt(accountId)).toString();
+    const profile = {
+        account_id: accountId,
+        steamid64,
+        personaname: typeof player.profile.personaname === 'string' ? player.profile.personaname.slice(0, 100) : 'Steam-пользователь',
+        profileurl: typeof player.profile.profileurl === 'string' ? player.profile.profileurl : null,
+        avatar: typeof player.profile.avatarfull === 'string' ? player.profile.avatarfull : null
+    };
+    await writeJsonAtomic(STATISTICS_PROFILE_PATH(), { schema_version: 1, account_id: accountId, steamid64, profile, connected_at: new Date().toISOString() });
+    return { success: true, profile, steamid64 };
+});
+registerIpcHandler('statistics:disconnect', async () => {
+    await fs.promises.rm(STATISTICS_PROFILE_PATH(), { force: true });
+    return { success: true };
+});
+registerIpcHandler('statistics:getData', async () => {
+    const saved = await readStatisticsProfile();
+    if (!saved) return { success: true, connected: false };
+    const id = saved.account_id;
+    const [wl, heroes, matches, player] = await Promise.all([
+        fetchOpenDotaJson(`players/${id}/wl`),
+        fetchOpenDotaJson(`players/${id}/heroes`),
+        fetchOpenDotaJson(`players/${id}/recentMatches`),
+        fetchOpenDotaJson(`players/${id}`)
+    ]);
+    if (!isPlainObject(wl) || !Array.isArray(heroes) || !Array.isArray(matches) || !isPlainObject(player)) throw new Error('OpenDota вернула неполный набор статистики.');
+    let heroNames = cachedDotaHeroes;
+    if (!heroNames || Date.now() - cachedDotaHeroesAt > 6 * 60 * 60 * 1000) {
+        const list = await fetchOpenDotaJson('heroes', 1024 * 1024);
+        if (Array.isArray(list)) {
+            heroNames = Object.fromEntries(list.filter(x => Number.isSafeInteger(x.id)).map(x => [x.id, String(x.localized_name || x.name || `Hero #${x.id}`)]));
+            cachedDotaHeroes = heroNames; cachedDotaHeroesAt = Date.now();
+        }
+    }
+    const totalWins = Number(wl.win) || 0, totalLosses = Number(wl.lose) || 0;
+    const topHeroes = heroes.slice().sort((a,b) => (Number(b.games)||0) - (Number(a.games)||0)).slice(0, 3).map(hero => ({
+        id: Number(hero.hero_id), name: heroNames?.[hero.hero_id] || `Герой #${hero.hero_id}`,
+        games: Number(hero.games)||0, wins: Number(hero.win)||0,
+        winrate: Number(hero.games) > 0 ? Math.round(Number(hero.win) / Number(hero.games) * 1000) / 10 : 0
+    }));
+    const recentMatches = matches.slice(0, 20).map(match => ({
+        matchId: String(match.match_id || ''),
+        hero: heroNames?.[match.hero_id] || `Герой #${match.hero_id}`,
+        startTime: Number(match.start_time)||0, duration: Number(match.duration)||0,
+        kills: Number(match.kills)||0, deaths: Number(match.deaths)||0, assists: Number(match.assists)||0,
+        gpm: Number(match.gold_per_min)||0, xpm: Number(match.xp_per_min)||0,
+        won: typeof match.radiant_win === 'boolean' ? ((Number(match.player_slot) < 128) === match.radiant_win) : null
+    }));
+    return {
+        success: true, connected: true, profile: saved.profile,
+        totals: { wins: totalWins, losses: totalLosses, matches: totalWins + totalLosses, winrate: totalWins + totalLosses ? Math.round(totalWins / (totalWins + totalLosses) * 1000) / 10 : 0 },
+        rankTier: Number(player.rank_tier)||0, topHeroes, recentMatches
+    };
+});
+
 function validateReleaseUrl(value, fileName) {
     if (typeof value !== 'string' || value.length > 2048) throw new Error('Некорректный URL пакета.');
     let u; try { u = new URL(value); } catch { throw new Error('Некорректный URL пакета.'); }
