@@ -419,7 +419,14 @@ function cacheDotaHeroData(list) {
     for (const hero of list) {
         if (!Number.isSafeInteger(hero?.id)) continue;
         names[hero.id] = String(hero.localized_name || hero.name || `Hero #${hero.id}`);
-        if (typeof hero.name === 'string') {
+
+        // OpenDota heroStats supplies Valve's canonical relative portrait path.
+        // Strip its optional cache-busting query and accept only the hero portrait directory.
+        const imagePath = typeof hero.img === 'string' ? hero.img.split('?')[0] : '';
+        if (/^\/apps\/dota2\/images\/dota_react\/heroes\/[a-z0-9_]+\.png$/i.test(imagePath)) {
+            images[hero.id] = `https://cdn.cloudflare.steamstatic.com${imagePath}`;
+        } else if (typeof hero.name === 'string') {
+            // Keep a narrow fallback for API records where img is absent.
             const match = hero.name.match(/^npc_dota_hero_([a-z0-9_]+)$/);
             if (match) images[hero.id] = `https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/${match[1]}.png`;
         }
@@ -488,7 +495,7 @@ registerIpcHandler('statistics:getData', async () => {
     let heroNames = cachedDotaHeroes;
     let heroImages = cachedDotaHeroImages;
     if (!heroNames || !heroImages || Date.now() - cachedDotaHeroesAt > 6 * 60 * 60 * 1000) {
-        const list = await fetchOpenDotaJson('heroes', 1024 * 1024);
+        const list = await fetchOpenDotaJson('heroStats', 1024 * 1024);
         if (Array.isArray(list)) {
             cacheDotaHeroData(list);
             heroNames = cachedDotaHeroes;
@@ -521,7 +528,7 @@ registerIpcHandler('statistics:getMatches', async (_event, input) => {
     let heroNames = cachedDotaHeroes;
     let heroImages = cachedDotaHeroImages;
     if (!heroNames || !heroImages || Date.now() - cachedDotaHeroesAt > 6 * 60 * 60 * 1000) {
-        const list = await fetchOpenDotaJson('heroes', 1024 * 1024);
+        const list = await fetchOpenDotaJson('heroStats', 1024 * 1024);
         if (Array.isArray(list)) {
             cacheDotaHeroData(list);
             heroNames = cachedDotaHeroes;
@@ -567,7 +574,7 @@ registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
     let heroName = `Герой #${Number(player.hero_id) || 0}`;
     if (cachedDotaHeroes?.[player.hero_id]) heroName = cachedDotaHeroes[player.hero_id];
     else {
-        const list = await fetchOpenDotaJson('heroes', 1024 * 1024).catch(() => []);
+        const list = await fetchOpenDotaJson('heroStats', 1024 * 1024).catch(() => []);
         if (Array.isArray(list)) {
             const hero = list.find(entry => Number(entry.id) === Number(player.hero_id));
             if (hero) heroName = String(hero.localized_name || hero.name || heroName);
