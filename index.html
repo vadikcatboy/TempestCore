@@ -76,7 +76,33 @@
         <p class="note catalog-footnote">Перед установкой TempestCore проверит ClientVersion, язык игры, целостность файлов и совместимость комплекта.</p>
     </div>
 
-    <div class="page" id="statistics"><section class="welcome"><div><p class="eyebrow">MATCH ANALYTICS</p><h1>Statistics</h1><p class="subtitle">Твоя игровая статистика.</p></div></section><section class="panel placeholder-panel"><h2>Statistics</h2><p>Раздел находится в разработке.</p></section></div>
+    <div class="page" id="statistics">
+        <section class="welcome">
+            <div><p class="eyebrow">MATCH ANALYTICS</p><h1>Statistics</h1><p class="subtitle">Статистика Dota 2 для любого Steam-профиля.</p></div>
+        </section>
+        <section class="panel statistics-connect">
+            <div class="panel-heading"><div><h2>Steam-профиль</h2><p>Подключи публичный профиль, чтобы загрузить игровую статистику.</p></div><span class="tag">OPENDOTA</span></div>
+            <div class="statistics-connect-row">
+                <input id="steamProfileInput" type="text" maxlength="300" autocomplete="off" spellcheck="false" placeholder="SteamID64 или ссылка steamcommunity.com/profiles/...">
+                <button id="connectSteamProfile" class="primary-button">Подключить</button>
+                <button id="refreshStatistics" class="secondary-button" disabled>Обновить</button>
+                <button id="disconnectSteamProfile" class="secondary-button" disabled>Отключить</button>
+            </div>
+            <p class="statistics-status" id="statisticsStatus" role="status" aria-live="polite">Профиль не подключён.</p>
+            <div class="statistics-profile" id="statisticsProfile" hidden><strong id="statisticsPlayerName"></strong><span id="statisticsSteamId"></span></div>
+        </section>
+        <section class="statistics-metrics" id="statisticsMetrics">
+            <article class="panel statistics-metric"><span>Матчи</span><strong id="statMatches">—</strong></article>
+            <article class="panel statistics-metric"><span>Победы</span><strong id="statWins">—</strong></article>
+            <article class="panel statistics-metric"><span>Поражения</span><strong id="statLosses">—</strong></article>
+            <article class="panel statistics-metric"><span>Винрейт</span><strong id="statWinrate">—</strong></article>
+        </section>
+        <section class="statistics-data-grid">
+            <article class="panel statistics-list-panel"><div class="panel-heading"><h2>Часто используемые герои</h2><span class="tag">TOP 3</span></div><div id="statisticsHeroes" class="statistics-list"><p class="statistics-empty">Нет данных.</p></div></article>
+            <article class="panel statistics-list-panel"><div class="panel-heading"><h2>Последние матчи</h2><span class="tag">RECENT</span></div><div id="statisticsMatches" class="statistics-list"><p class="statistics-empty">Нет данных.</p></div></article>
+        </section>
+        <p class="note statistics-disclaimer">Данные загружаются из OpenDota. Для получения матчей профиль и история игр должны быть доступны публично. Первый импорт истории может занять время.</p>
+    </div>
     <div class="page" id="skins"><section class="welcome"><div><p class="eyebrow">COSMETIC MANAGEMENT</p><h1>Skin Studio</h1><p class="subtitle">Управление косметическими модификациями.</p></div></section><section class="panel placeholder-panel"><h2>Skin Studio</h2><p>Раздел находится в разработке.</p></section></div>
     <footer>TEMPESTCORE <span>•</span> INDEPENDENT DOTA 2 COMPANION</footer>
 </main>
