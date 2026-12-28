@@ -796,10 +796,12 @@ async function recoverTransactions() {
                             }
                         } catch (error) { if (error.code !== 'ENOENT') throw error; }
                         await fs.promises.rename(rollbackPath, finalPath);
-                    } else if (file.restoredBackup === true) {
-                        // Backup был скопирован в target, но package-файл до удаления отсутствовал.
-                        // Возвращаем состояние до транзакции: удаляем только проверенную копию оригинала.
-                        const stat = await fs.promises.lstat(finalPath);
+                    } else if (file.restoredBackup === true ||
+                        (file.hadCurrent === false && file.hadBackup === true)) {
+                        // Учитываем и crash window между копированием backup и записью restoredBackup в журнал.
+                        let stat;
+                        try { stat = await fs.promises.lstat(finalPath); }
+                        catch (error) { if (error.code === 'ENOENT') continue; throw error; }
                         if (!stat.isFile() || stat.isSymbolicLink() ||
                             typeof file.originalSha256 !== 'string' ||
                             (await sha256File(finalPath)).toLowerCase() !== file.originalSha256.toLowerCase()) {
