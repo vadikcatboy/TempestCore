@@ -239,7 +239,7 @@ async function findDota() {
             const pathEl = $('gamePath'); if (pathEl) pathEl.title = '';
             setText('buildId', 'Неизвестен'); setText('dashboardBuild', 'Не проверено'); setDisabled('launchDota', true);
         }
-    } catch (error) { console.error('Ошибка поиска Dota 2:', error); setLauncherStatus(`Ошибка поиска: ${errorMessage(error)}`, false); setDisabled('launchDota', true); setDisabled('openDotaFolder', true); }
+    } catch (error) { console.error('Ошибка поиска Dota 2:', error); setLauncherStatus(`Ошибка поиска: ${errorMessage(error)}`, false); setDisabled('launchDota', true); }
     finally { if (button) { button.disabled = false; button.textContent = 'Найти Dota 2'; } }
 }
 async function openDotaFolder() {
@@ -270,5 +270,5 @@ if (checkVersionButton) checkVersionButton.addEventListener('click', async () =>
 });
 
 // INITIALIZATION
-setDisabled('launchDota', true); setDisabled('openDotaFolder', true);
+setDisabled('launchDota', true);
 findDota();
