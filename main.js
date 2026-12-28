@@ -288,8 +288,12 @@ function isSteamUpdatingDota() {
     if (!dotaManifestPath) return true;
     const apps = path.dirname(dotaManifestPath);
     if (fs.existsSync(path.join(apps, 'downloading', '570'))) return true;
-    try { const text = fs.readFileSync(dotaManifestPath, 'utf8'); const m = text.match(/"StateFlags"\s+"(\d+)"/i); if (m && (Number(m[1]) & 2)) return true; }
-    catch { return true; }
+    try {
+        const text = fs.readFileSync(dotaManifestPath, 'utf8');
+        const m = text.match(/"StateFlags"\s+"(\d+)"/i);
+        // UpdateRunning (256) и Downloading (1048576), не UpdateRequired (2).
+        if (m && (Number(m[1]) & (256 | 1048576))) return true;
+    } catch { return true; }
     return false;
 }
 async function assertDotaCanBeModified() {
@@ -505,11 +509,16 @@ async function listPendingJournals() {
     try { names = await fs.promises.readdir(dir); } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
     const pending = [];
     for (const name of names) {
-        if (!/^[0-9a-f-]{36}\.json$/i.test(name)) continue;
+        if (!name.toLowerCase().endsWith('.json')) continue;
         try {
             const journal = JSON.parse(await fs.promises.readFile(path.join(dir, name), 'utf8'));
-            if (isPlainObject(journal) && ['downloading','verified','installing','removing','rollback_failed'].includes(journal.status)) pending.push(name);
-        } catch {}
+            const terminal = isPlainObject(journal) &&
+                ['committed','rolled_back','recovered','removed','stale_recovered','remove_rolled_back'].includes(journal.status);
+            if (!terminal) pending.push(name);
+        } catch {
+            // Повреждённый журнал может описывать незавершённое изменение файлов.
+            pending.push(name);
+        }
     }
     return pending;
 }
@@ -610,12 +619,14 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
                 await fs.promises.rm(finalPath, { force: true });
                 continue;
             }
-            if (restoreOriginals && typeof file.originalSha256 === 'string' && currentHash === file.originalSha256.toLowerCase()) {
-                await fs.promises.rm(finalPath, { force: true });
-            }
+            // Исходный файл никогда не удаляем по одному лишь совпадению SHA-256.
+            // При stale-recovery безопаснее оставить его на месте и запросить проверку файлов Steam.
         }
         const registry = await readInstallRegistry();
-        if (Object.hasOwn(registry.packages, journal.packageId)) {
+        const currentRecord = registry.packages[journal.packageId];
+        const backedUpRecord = journal.registryBackup?.packages?.[journal.packageId];
+        if (currentRecord && backedUpRecord &&
+            JSON.stringify(currentRecord) === JSON.stringify(backedUpRecord)) {
             delete registry.packages[journal.packageId];
             await saveInstallRegistry(registry);
         }
@@ -654,7 +665,7 @@ async function recoverTransactions() {
         const journalPath = path.join(dir, name);
         let journal;
         try { journal = JSON.parse(await fs.promises.readFile(journalPath, 'utf8')); }
-        catch (error) { console.error('Повреждён журнал транзакции:', name, error); continue; }
+        catch (error) { throw new Error(`Повреждён журнал транзакции ${name}; автоматические операции заблокированы.`, { cause: error }); }
         if (!isPlainObject(journal) || !['downloading', 'verified', 'installing', 'removing', 'rollback_failed'].includes(journal.status)) continue;
         try {
             if (!JOURNAL_ID_PATTERN.test(String(journal.id || '')) || `${journal.id}.json`.toLowerCase() !== name.toLowerCase()) throw new Error('Некорректный ID журнала.');
@@ -776,6 +787,16 @@ async function recoverTransactions() {
                             }
                         } catch (error) { if (error.code !== 'ENOENT') throw error; }
                         await fs.promises.rename(rollbackPath, finalPath);
+                    } else if (file.restoredBackup === true) {
+                        // Backup был скопирован в target, но package-файл до удаления отсутствовал.
+                        // Возвращаем состояние до транзакции: удаляем только проверенную копию оригинала.
+                        const stat = await fs.promises.lstat(finalPath);
+                        if (!stat.isFile() || stat.isSymbolicLink() ||
+                            typeof file.originalSha256 !== 'string' ||
+                            (await sha256File(finalPath)).toLowerCase() !== file.originalSha256.toLowerCase()) {
+                            throw new Error(`Восстановленный backup ${file.fileName} изменён или подменён; recovery остановлен.`);
+                        }
+                        await fs.promises.rm(finalPath, { force: true });
                     }
                 }
                 if (isPlainObject(journal.registryBackup) && journal.registryBackup.schema_version === 1 && isPlainObject(journal.registryBackup.packages)) {
@@ -830,7 +851,6 @@ async function installPackageBundle(pkg) {
     const journalPath = path.join(txDir, `${tx}.json`);
     const staging = path.join(target, `.tempest-staging-${tx}`);
     const rollback = path.join(target, `.tempest-rollback-${tx}`);
-    await Promise.all([fs.promises.mkdir(downloads, { recursive: true }), fs.promises.mkdir(backupDir, { recursive: true }), fs.promises.mkdir(txDir, { recursive: true })]);
     const temps = []; const ops = [];
     const journal = {
         id: tx, operationType: 'install', packageId: pkg.id, language: pkg.language,
@@ -843,6 +863,10 @@ async function installPackageBundle(pkg) {
     };
     await writeJournal(journalPath, journal);
     try {
+        await Promise.all([
+            fs.promises.mkdir(downloads, { recursive: true }),
+            fs.promises.mkdir(backupDir, { recursive: true })
+        ]);
         for (let i = 0; i < pkg.parts.length; i++) {
             const part = pkg.parts[i]; const tempPath = journal.files[i].downloadPath;
             temps.push(tempPath); await downloadAndVerifyPart(part, tempPath);
