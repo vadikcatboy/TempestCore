@@ -591,7 +591,12 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
             const finalPath = path.join(expectedTarget, file.fileName);
             try {
                 const stat = await fs.promises.lstat(finalPath);
-                if (stat.isFile() && !stat.isSymbolicLink() && typeof file.sha256 === 'string' && (await sha256File(finalPath)).toLowerCase() === file.sha256.toLowerCase()) {
+                const isPackageFile = stat.isFile() && !stat.isSymbolicLink() &&
+                    typeof file.sha256 === 'string' &&
+                    (await sha256File(finalPath)).toLowerCase() === file.sha256.toLowerCase();
+                // При старом журнале не удаляем исходный файл, если он случайно совпадает с пакетом.
+                // Для ранее отсутствовавшего файла или подтверждённого newMoved удаление безопасно.
+                if (isPackageFile && (file.existed === false || file.newMoved === true)) {
                     await fs.promises.rm(finalPath, { force: true });
                 }
             } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -615,12 +620,16 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
                 }
             } catch (error) { if (error.code !== 'ENOENT') throw error; }
             if (!exists) continue;
+            if (restoreOriginals && typeof file.originalSha256 === 'string' &&
+                currentHash === file.originalSha256.toLowerCase()) {
+                // Файл уже является оригиналом (в том числе если его хеш совпал с packageSha256).
+                continue;
+            }
             if (typeof file.packageSha256 === 'string' && currentHash === file.packageSha256.toLowerCase()) {
                 await fs.promises.rm(finalPath, { force: true });
                 continue;
             }
-            // Исходный файл никогда не удаляем по одному лишь совпадению SHA-256.
-            // При stale-recovery безопаснее оставить его на месте и запросить проверку файлов Steam.
+            // Неизвестный или изменённый файл сохраняем без изменений.
         }
         const registry = await readInstallRegistry();
         const currentRecord = registry.packages[journal.packageId];
