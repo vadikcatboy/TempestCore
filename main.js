@@ -587,6 +587,7 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
         const safe = await resolveSafeBackupDir(candidate, journal.packageId);
         if (safe) backupDirs.push(safe);
     }
+    let preserveBackupDirs = false;
 
     if (journal.operationType === 'install') {
         for (const file of [...journal.files].reverse()) {
@@ -647,7 +648,6 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
         }
     } else if (journal.operationType === 'remove') {
         const restoreOriginals = journal.restoreOriginals === true;
-        let preserveBackupDirs = false;
         const verifyAndPreserveOriginalBackup = async file => {
             if (!restoreOriginals || typeof file.originalBackup !== 'string') return;
             const backupPath = path.resolve(file.originalBackup);
@@ -711,6 +711,9 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
     journal.status = 'stale_recovered';
     journal.recoveredAt = new Date().toISOString();
     journal.recoveryNote = `ClientVersion изменилась (было ${journal.clientVersion}, стало ${currentVersion}); старые бэкапы не применялись.`;
+    if (journal.operationType === 'remove' && preserveBackupDirs) {
+        journal.recoveryNote += ' Проверенные исходные резервные копии сохранены, поскольку их нельзя безопасно применить к новой версии Dota 2.';
+    }
     await writeJournal(journalPath, journal);
 
     // Best-effort очистка после надёжной фиксации.
@@ -721,9 +724,6 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
         for (const dir of backupDirs) {
             await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
         }
-    } else {
-        journal.recoveryNote += ' Проверенные исходные резервные копии сохранены, поскольку их нельзя безопасно применить к новой версии Dota 2.';
-        await writeJournal(journalPath, journal);
     }
 }
 async function recoverTransactions() {
