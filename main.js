@@ -1011,7 +1011,6 @@ async function removePackageBundle(id) {
     const tx = crypto.randomUUID(); const txDirectory = path.join(USER_DATA, 'transactions');
     const journalPath = path.join(txDirectory, `${tx}.json`);
     const rollbackDirectory = path.join(target, `.tempest-remove-rollback-${tx}`);
-    await fs.promises.mkdir(txDirectory, { recursive: true }); await fs.promises.mkdir(rollbackDirectory);
     const registryBackup = JSON.parse(JSON.stringify(registry));
     const journal = {
         id: tx, operationType: 'remove', packageId: id, language: record.language,
@@ -1027,6 +1026,7 @@ async function removePackageBundle(id) {
     };
     try {
         await writeJournal(journalPath, journal);
+        await fs.promises.mkdir(rollbackDirectory);
         for (let index = 0; index < actions.length; index++) {
             const action = actions[index]; const journalFile = journal.files[index];
             if (action.exists) { await fs.promises.rename(action.currentPath, path.join(rollbackDirectory, action.fileName)); journalFile.movedCurrent = true; await writeJournal(journalPath, journal); }
