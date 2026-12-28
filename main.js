@@ -535,7 +535,9 @@ async function fetchDotaItemIconData(imagePath) {
 }
 
 async function getValveDotaItemsById() {
-    if (cachedValveDotaItemsById && Date.now() - cachedValveDotaItemsAt < 6 * 60 * 60 * 1000) {
+    const cacheTtl = cachedValveDotaItemsById && Object.keys(cachedValveDotaItemsById).length === 0
+        ? 2 * 60 * 1000 : 6 * 60 * 60 * 1000;
+    if (cachedValveDotaItemsById && Date.now() - cachedValveDotaItemsAt < cacheTtl) {
         return cachedValveDotaItemsById;
     }
     const url = 'https://www.dota2.com/datafeed/itemlist?language=english';
@@ -691,13 +693,15 @@ registerIpcHandler('statistics:getMatchDetails', async (_event, input) => {
     if (!isPlainObject(match) || !Array.isArray(match.players)) throw new Error('OpenDota не вернула подробности этого матча.');
     const player = match.players.find(entry => Number(entry.account_id) === saved.account_id);
     if (!player) throw new Error('OpenDota не вернула данные этого игрока для выбранного матча.');
-    const constants = await getStatisticsConstants();
-    let officialItemsById = Object.create(null);
-    try {
-        officialItemsById = await getValveDotaItemsById();
-    } catch (error) {
-        console.warn('Не удалось обновить официальный каталог предметов Dota 2:', error?.message || error);
-    }
+    const [constants, officialItemsById] = await Promise.all([
+        getStatisticsConstants(),
+        getValveDotaItemsById().catch(error => {
+            cachedValveDotaItemsById = Object.create(null);
+            cachedValveDotaItemsAt = Date.now();
+            console.warn('Не удалось обновить официальный каталог предметов Dota 2:', error?.message || error);
+            return cachedValveDotaItemsById;
+        })
+    ]);
     const getItem = value => {
         const key = String(value || '');
         const numericId = Number(value);
