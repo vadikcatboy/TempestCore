@@ -336,6 +336,13 @@ async function loadStatistics() {
     statisticsRequestRunning = true;
     setStatisticsStatus('Загружаем статистику из OpenDota...');
     try {
+        const saved = await window.tempest.getStatisticsProfile();
+        if (saved?.connected) {
+            renderStatistics({ connected: true, profile: { ...saved.profile, steamid64: saved.steamid64 }, totals: { wins: 0, losses: 0, matches: 0, winrate: 0 }, topHeroes: [], recentMatches: [] });
+            setStatisticsStatus('Профиль подключён. Получаем статистику...');
+        } else {
+            renderStatistics({ connected: false });
+        }
         const data = await window.tempest.getStatistics();
         if (!data?.success) throw new Error(data?.message || 'Не удалось получить статистику.');
         renderStatistics(data);
