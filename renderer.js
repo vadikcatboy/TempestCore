@@ -174,14 +174,20 @@ async function runPackageAction(pkg, card, action) {
         install.textContent = 'Установить высокую оптимизацию';
         remove.textContent = 'Снять оптимизацию';
         const refreshed = await refreshPackageStatus(pkg, card);
-        if (action === 'remove' && finalMessage) {
-            if (!operationFailed && refreshed?.status !== 'not_installed') {
-                status.textContent = `Операция завершилась, но проверка всё ещё обнаруживает установку: ${refreshed?.message || 'статус неизвестен'}`;
-                status.dataset.status = refreshed?.status || 'error';
+        if (finalMessage) {
+            if (action === 'remove') {
+                if (!operationFailed && refreshed?.status !== 'not_installed') {
+                    status.textContent = `Операция завершилась, но проверка всё ещё обнаруживает установку: ${refreshed?.message || 'статус неизвестен'}`;
+                    status.dataset.status = refreshed?.status || 'error';
+                } else {
+                    status.textContent = finalMessage;
+                    // Keep the actual registry state so a failed removal can be retried safely.
+                    if (operationFailed && refreshed?.status) status.dataset.status = refreshed.status;
+                }
             } else {
+                // Keep the download/install result visible; refreshPackageStatus otherwise overwrites API errors.
                 status.textContent = finalMessage;
-                // Keep the actual registry state so a failed removal can be retried safely.
-                if (operationFailed && refreshed?.status) status.dataset.status = refreshed.status;
+                if (operationFailed) status.dataset.status = 'error';
             }
         }
     }
