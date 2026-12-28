@@ -189,7 +189,8 @@ async function loadCatalog(forceRefresh = false) {
         if (!result || result.success !== true) throw new Error(result?.message || 'Не удалось загрузить каталог.');
         setText('catalogVersion', `VERSION ${result.catalogVersion || '--'}`);
         setText('catalogUpdated', result.updatedAt ? `Последнее обновление: ${result.updatedAt}` : 'Дата обновления неизвестна');
-        const packages = Array.isArray(result.packages) ? result.packages : [];\n        const profile = packages.find(pkg => pkg.id === 'minify-ru-1.0.0');\n        renderPackages(profile ? [profile] : []);
+        const packages = Array.isArray(result.packages) ? result.packages : [];
+        const profile = packages.find(pkg => pkg.id === 'minify-ru-1.0.0');\n        renderPackages(profile ? [profile] : []);
         setCatalogStatus(result.warning || (result.cached ? 'Используется сохранённая копия каталога; обновление с GitHub не подтверждено.' : 'Каталог успешно обновлён с GitHub'), result.cached ? null : true);
     } catch (error) {
         console.error('Ошибка каталога:', error); setCatalogStatus(errorMessage(error, 'Ошибка подключения к GitHub'), false);
