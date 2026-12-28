@@ -551,7 +551,7 @@ registerIpcHandler('statistics:getData', async () => {
         }
     }
     const totalWins = Number(wl.win) || 0, totalLosses = Number(wl.lose) || 0;
-    const topHeroesRaw = heroes.slice().sort((a,b) => (Number(b.games)||0) - (Number(a.games)||0)).slice(0, 3).map(hero => ({
+    const topHeroesRaw = heroes.filter(hero => Number(hero.games) > 0).slice().sort((a,b) => (Number(b.games)||0) - (Number(a.games)||0)).slice(0, 3).map(hero => ({
         id: Number(hero.hero_id), name: heroNames?.[hero.hero_id] || `Герой #${hero.hero_id}`,
         heroImage: heroImages?.[hero.hero_id] || null,
         games: Number(hero.games) || 0, wins: Number(hero.win) || 0,
@@ -566,6 +566,7 @@ registerIpcHandler('statistics:getData', async () => {
         totals: { wins: totalWins, losses: totalLosses, matches: totalWins + totalLosses,
             winrate: totalWins + totalLosses ? Math.round(totalWins / (totalWins + totalLosses) * 1000) / 10 : 0 },
         rankTier: Number(player.rank_tier) || 0, topHeroes, recentMatches,
+        matchHistoryAvailable: matches.length > 0,
         hasMoreMatches: matches.length === STATISTICS_HISTORY_PAGE_SIZE
     };
 });

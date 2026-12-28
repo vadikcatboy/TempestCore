@@ -313,3 +313,54 @@ button:focus-visible, nav a:focus-visible { outline: 2px solid #9999cc; outline-
     flex-basis: 112px;
   }
 }
+
+
+/* Statistics: explain when OpenDota cannot return match history */
+.statistics-privacy-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: 230px;
+  padding: 34px;
+  text-align: left;
+  border-color: #5b5362;
+  background: linear-gradient(120deg, #292832, #222229 70%);
+}
+.statistics-privacy-notice[hidden],
+.statistics-top-heroes[hidden] {
+  display: none !important;
+}
+.statistics-privacy-icon {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  border-radius: 50%;
+  border: 1px solid #82738f;
+  background: #373340;
+  color: #d3bddf;
+  font-size: 30px;
+  font-weight: 700;
+}
+.statistics-privacy-copy {
+  max-width: 650px;
+}
+.statistics-privacy-copy h2 {
+  margin-bottom: 10px;
+  font-size: 20px;
+}
+.statistics-privacy-copy p {
+  margin-top: 7px;
+  color: #a4a1b0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+@media (max-width: 600px) {
+  .statistics-privacy-notice {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 22px;
+  }
+}

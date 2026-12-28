@@ -421,6 +421,8 @@ function renderStatistics(data) {
         renderStatisticsHero('statisticsHero1', null, 1);
         renderStatisticsHero('statisticsHero2', null, 2);
         renderStatisticsHero('statisticsHero3', null, 3);
+        if ($('statisticsTopHeroes')) $('statisticsTopHeroes').hidden = false;
+        if ($('statisticsPrivacyNotice')) $('statisticsPrivacyNotice').hidden = true;
         $('statisticsMatches').replaceChildren();
         statisticsMatchOffset = 0;
         statisticsHasMoreMatches = false;
@@ -439,20 +441,35 @@ function renderStatistics(data) {
     setText('statWins', Number(totals.wins || 0).toLocaleString('ru-RU'));
     setText('statLosses', Number(totals.losses || 0).toLocaleString('ru-RU'));
     setText('statWinrate', `${Number(totals.winrate || 0).toLocaleString('ru-RU')}%`);
-    const heroes = Array.isArray(data.topHeroes) ? data.topHeroes : [];
-    renderStatisticsHero('statisticsHero1', heroes[0], 1);
-    renderStatisticsHero('statisticsHero2', heroes[1], 2);
-    renderStatisticsHero('statisticsHero3', heroes[2], 3);
     const matches = Array.isArray(data.recentMatches) ? data.recentMatches : [];
+    const hasMatchHistory = data.matchHistoryAvailable === true && matches.length > 0;
+    const heroSection = $('statisticsTopHeroes');
+    const privacyNotice = $('statisticsPrivacyNotice');
+    if (heroSection) heroSection.hidden = !hasMatchHistory;
+    if (privacyNotice) privacyNotice.hidden = hasMatchHistory;
+
+    const heroes = Array.isArray(data.topHeroes)
+        ? data.topHeroes.filter(hero => Number(hero.games) > 0)
+        : [];
+    if (hasMatchHistory) {
+        renderStatisticsHero('statisticsHero1', heroes[0], 1);
+        renderStatisticsHero('statisticsHero2', heroes[1], 2);
+        renderStatisticsHero('statisticsHero3', heroes[2], 3);
+    } else {
+        for (const id of ['statMatches','statWins','statLosses','statWinrate']) setText(id, '—');
+    }
+
     $('statisticsMatches').replaceChildren();
     appendStatisticsMatches(matches);
     statisticsMatchOffset = matches.length;
     statisticsHasMoreMatches = Boolean(data.hasMoreMatches);
-    setStatisticsHistoryStatus(matches.length
+    setStatisticsHistoryStatus(hasMatchHistory
         ? `Показано матчей: ${matches.length}. Дополнительные матчи загружаются по запросу.`
-        : 'OpenDota пока не вернула доступные матчи для этого профиля.');
+        : 'История скрыта или недоступна. Проверь настройки приватности Steam и доступность профиля в OpenDota.');
     setStatisticsLoadMoreState();
-    setStatisticsStatus(`Статистика загружена · ${matches.length} матчей в истории.`);
+    setStatisticsStatus(hasMatchHistory
+        ? `Статистика загружена · ${matches.length} матчей в истории.`
+        : 'Профиль подключён, но история матчей недоступна.');
 }
 async function loadStatistics() {
     if (statisticsRequestRunning) return;
