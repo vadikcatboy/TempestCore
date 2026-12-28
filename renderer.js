@@ -272,22 +272,114 @@ if (checkVersionButton) checkVersionButton.addEventListener('click', async () =>
 
 // PLAYER STATISTICS
 let statisticsRequestRunning = false;
+let statisticsMatchesLoading = false;
+let statisticsMatchOffset = 0;
+let statisticsHasMoreMatches = false;
+const STATISTICS_MATCH_PAGE_SIZE = 20;
+const statisticsMatchDetailsCache = new Map();
+
 function setStatisticsStatus(message, isError = false) {
     const el = $('statisticsStatus');
     if (!el) return;
     el.textContent = message;
     el.classList.toggle('error', Boolean(isError));
 }
-function makeStatisticsRow(title, detail, resultClass = '') {
-    const row = document.createElement('div');
-    row.className = 'statistics-row';
-    const heading = document.createElement('strong');
-    heading.textContent = title;
-    const description = document.createElement('small');
-    description.textContent = detail;
-    if (resultClass) description.classList.add(resultClass);
-    row.append(heading, description);
+function setStatisticsHistoryStatus(message) {
+    const el = $('statisticsHistoryStatus');
+    if (el) el.textContent = message;
+}
+function renderStatisticsHero(containerId, hero, rank) {
+    const container = $(containerId);
+    if (!container) return;
+    container.replaceChildren();
+    if (!hero) {
+        const empty = document.createElement('p');
+        empty.className = 'statistics-empty';
+        empty.textContent = 'Пока нет данных по герою.';
+        container.appendChild(empty);
+        return;
+    }
+    const mark = document.createElement('div');
+    mark.className = 'statistics-hero-mark';
+    mark.textContent = String(rank).padStart(2, '0');
+    const copy = document.createElement('div');
+    copy.className = 'statistics-hero-copy';
+    const name = document.createElement('h3');
+    name.textContent = hero.name || 'Неизвестный герой';
+    const description = document.createElement('p');
+    description.textContent = `${Number(hero.games || 0).toLocaleString('ru-RU')} матчей · ${Number(hero.wins || 0).toLocaleString('ru-RU')} побед`;
+    const stats = document.createElement('div');
+    stats.className = 'statistics-hero-stats';
+    for (const [label, value] of [
+        ['Матчи', Number(hero.games || 0).toLocaleString('ru-RU')],
+        ['Победы', Number(hero.wins || 0).toLocaleString('ru-RU')],
+        ['Винрейт', `${Number(hero.winrate || 0).toLocaleString('ru-RU')}%`]
+    ]) {
+        const item = document.createElement('div');
+        item.className = 'statistics-hero-stat';
+        const itemLabel = document.createElement('span');
+        itemLabel.textContent = label;
+        const itemValue = document.createElement('strong');
+        itemValue.textContent = value;
+        item.append(itemLabel, itemValue);
+        stats.appendChild(item);
+    }
+    copy.append(name, description, stats);
+    container.append(mark, copy);
+}
+function formatStatisticsDuration(value) {
+    const total = Math.max(0, Number(value) || 0);
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+function formatStatisticsDate(value) {
+    const timestamp = Number(value) || 0;
+    return timestamp > 0
+        ? new Date(timestamp * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' })
+        : '—';
+}
+function createStatisticsMatchCell(value, className = '') {
+    const cell = document.createElement('span');
+    cell.className = `statistics-match-cell ${className}`.trim();
+    const strong = document.createElement('strong');
+    strong.textContent = String(value ?? '—');
+    cell.appendChild(strong);
+    return cell;
+}
+function createStatisticsMatchRow(match) {
+    const row = document.createElement('article');
+    row.className = 'statistics-match';
+    row.dataset.matchId = String(match.matchId || '');
+    const summary = document.createElement('button');
+    summary.type = 'button';
+    summary.className = 'statistics-match-summary';
+    summary.dataset.matchToggle = 'true';
+    summary.setAttribute('aria-expanded', 'false');
+    summary.append(
+        createStatisticsMatchCell(match.hero || 'Неизвестный герой'),
+        createStatisticsMatchCell(match.won === null ? 'Нет данных' : match.won ? 'Победа' : 'Поражение',
+            `statistics-match-result ${match.won === null ? 'unknown' : match.won ? 'win' : 'loss'}`),
+        createStatisticsMatchCell(`${match.kills}/${match.deaths}/${match.assists}`),
+        createStatisticsMatchCell(formatStatisticsDuration(match.duration)),
+        createStatisticsMatchCell(match.gpm),
+        createStatisticsMatchCell(match.xpm),
+        createStatisticsMatchCell(formatStatisticsDate(match.startTime))
+    );
+    const details = document.createElement('div');
+    details.className = 'statistics-match-details';
+    details.hidden = true;
+    row.append(summary, details);
     return row;
+}
+function appendStatisticsMatches(matches) {
+    const container = $('statisticsMatches');
+    if (!container || !Array.isArray(matches)) return;
+    for (const match of matches) container.appendChild(createStatisticsMatchRow(match));
+}
+function setStatisticsLoadMoreState() {
+    const button = $('loadMoreStatisticsMatches');
+    if (!button) return;
+    button.disabled = statisticsMatchesLoading || !statisticsHasMoreMatches;
+    button.textContent = statisticsMatchesLoading ? 'Загрузка...' : statisticsHasMoreMatches ? 'Показать ещё матчи' : 'Больше матчей нет';
 }
 function renderStatistics(data) {
     if (!data?.connected) {
@@ -296,8 +388,14 @@ function renderStatistics(data) {
         setDisabled('refreshStatistics', true);
         setDisabled('disconnectSteamProfile', true);
         for (const id of ['statMatches','statWins','statLosses','statWinrate']) setText(id, '—');
-        $('statisticsHeroes').replaceChildren(makeStatisticsRow('Нет данных', 'Сначала подключи Steam-профиль.'));
-        $('statisticsMatches').replaceChildren(makeStatisticsRow('Нет данных', 'Сначала подключи Steam-профиль.'));
+        renderStatisticsHero('statisticsHero1', null, 1);
+        renderStatisticsHero('statisticsHero2', null, 2);
+        renderStatisticsHero('statisticsHero3', null, 3);
+        $('statisticsMatches').replaceChildren();
+        statisticsMatchOffset = 0;
+        statisticsHasMoreMatches = false;
+        setStatisticsHistoryStatus('Подключи Steam-профиль, чтобы увидеть матчи.');
+        setStatisticsLoadMoreState();
         return;
     }
     const profile = data.profile || {};
@@ -311,25 +409,20 @@ function renderStatistics(data) {
     setText('statWins', Number(totals.wins || 0).toLocaleString('ru-RU'));
     setText('statLosses', Number(totals.losses || 0).toLocaleString('ru-RU'));
     setText('statWinrate', `${Number(totals.winrate || 0).toLocaleString('ru-RU')}%`);
-    const heroes = $('statisticsHeroes');
-    heroes.replaceChildren();
-    if (!Array.isArray(data.topHeroes) || !data.topHeroes.length) heroes.append(makeStatisticsRow('Нет данных', 'OpenDota пока не получила историю матчей.'));
-    else data.topHeroes.forEach((hero, index) => heroes.append(makeStatisticsRow(
-        `#${index + 1}  ${hero.name}`,
-        `${hero.games} матчей · ${hero.wins} побед · винрейт ${hero.winrate}%`
-    )));
-    const matches = $('statisticsMatches');
-    matches.replaceChildren();
-    if (!Array.isArray(data.recentMatches) || !data.recentMatches.length) matches.append(makeStatisticsRow('Нет данных', 'Последние матчи не найдены.'));
-    else data.recentMatches.forEach(match => {
-        const date = match.startTime ? new Date(match.startTime * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Дата неизвестна';
-        const minutes = Math.floor((match.duration || 0) / 60);
-        const seconds = String((match.duration || 0) % 60).padStart(2, '0');
-        const result = match.won === null ? 'Результат неизвестен' : match.won ? 'Победа' : 'Поражение';
-        const detail = `${date} · ${minutes}:${seconds} · ${match.kills}/${match.deaths}/${match.assists} · GPM ${match.gpm} · XPM ${match.xpm}`;
-        matches.append(makeStatisticsRow(`${match.hero} — ${result}`, detail, match.won === null ? '' : match.won ? 'win' : 'loss'));
-    });
-    setStatisticsStatus(`Статистика загружена · ${Number(data.recentMatches?.length || 0)} последних матчей отображено.`);
+    const heroes = Array.isArray(data.topHeroes) ? data.topHeroes : [];
+    renderStatisticsHero('statisticsHero1', heroes[0], 1);
+    renderStatisticsHero('statisticsHero2', heroes[1], 2);
+    renderStatisticsHero('statisticsHero3', heroes[2], 3);
+    const matches = Array.isArray(data.recentMatches) ? data.recentMatches : [];
+    $('statisticsMatches').replaceChildren();
+    appendStatisticsMatches(matches);
+    statisticsMatchOffset = matches.length;
+    statisticsHasMoreMatches = Boolean(data.hasMoreMatches);
+    setStatisticsHistoryStatus(matches.length
+        ? `Показано матчей: ${matches.length}. Дополнительные матчи загружаются по запросу.`
+        : 'OpenDota пока не вернула доступные матчи для этого профиля.');
+    setStatisticsLoadMoreState();
+    setStatisticsStatus(`Статистика загружена · ${matches.length} матчей в истории.`);
 }
 async function loadStatistics() {
     if (statisticsRequestRunning) return;
@@ -338,7 +431,7 @@ async function loadStatistics() {
     try {
         const saved = await window.tempest.getStatisticsProfile();
         if (saved?.connected) {
-            renderStatistics({ connected: true, profile: { ...saved.profile, steamid64: saved.steamid64 }, totals: { wins: 0, losses: 0, matches: 0, winrate: 0 }, topHeroes: [], recentMatches: [] });
+            renderStatistics({ connected: true, profile: { ...saved.profile, steamid64: saved.steamid64 }, totals: { wins: 0, losses: 0, matches: 0, winrate: 0 }, topHeroes: [], recentMatches: [], hasMoreMatches: false });
             setStatisticsStatus('Профиль подключён. Получаем статистику...');
         } else {
             renderStatistics({ connected: false });
@@ -350,6 +443,100 @@ async function loadStatistics() {
         console.error('Ошибка загрузки статистики:', error);
         setStatisticsStatus(errorMessage(error, 'Не удалось загрузить статистику.'), true);
     } finally { statisticsRequestRunning = false; }
+}
+async function loadMoreStatisticsMatches() {
+    if (statisticsMatchesLoading || !statisticsHasMoreMatches) return;
+    statisticsMatchesLoading = true;
+    setStatisticsLoadMoreState();
+    setStatisticsHistoryStatus('Загружаем следующую порцию матчей...');
+    try {
+        const result = await window.tempest.getStatisticsMatches(statisticsMatchOffset);
+        if (!result?.success || !Array.isArray(result.matches)) throw new Error(result?.message || 'Не удалось загрузить матчи.');
+        appendStatisticsMatches(result.matches);
+        statisticsMatchOffset += result.matches.length;
+        statisticsHasMoreMatches = Boolean(result.hasMoreMatches);
+        setStatisticsHistoryStatus(result.matches.length ? `Показано матчей: ${statisticsMatchOffset}.` : 'Больше доступных матчей не найдено.');
+    } catch (error) {
+        console.error('Ошибка загрузки истории матчей:', error);
+        setStatisticsHistoryStatus(errorMessage(error, 'Не удалось загрузить следующие матчи.'));
+    } finally {
+        statisticsMatchesLoading = false;
+        setStatisticsLoadMoreState();
+    }
+}
+function createStatisticsDetailSection(title, entries, emptyMessage) {
+    const section = document.createElement('section');
+    section.className = 'statistics-match-detail-section';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const list = document.createElement('div');
+    list.className = 'statistics-match-detail-items';
+    if (!Array.isArray(entries) || !entries.length) {
+        const empty = document.createElement('p');
+        empty.className = 'statistics-match-detail-empty';
+        empty.textContent = emptyMessage;
+        list.appendChild(empty);
+    } else {
+        for (const entry of entries) {
+            const chip = document.createElement('span');
+            chip.className = 'statistics-match-detail-chip';
+            chip.textContent = entry;
+            list.appendChild(chip);
+        }
+    }
+    section.append(heading, list);
+    return section;
+}
+function renderStatisticsMatchDetails(container, data) {
+    container.replaceChildren();
+    const meta = document.createElement('p');
+    meta.className = 'statistics-match-detail-meta';
+    meta.textContent = `Матч #${data.matchId} · Герой: ${data.hero || 'неизвестен'} · Длительность: ${formatStatisticsDuration(data.duration)}`;
+    const grid = document.createElement('div');
+    grid.className = 'statistics-match-detail-grid';
+    const finalItems = (data.finalItems || []).map(item => item.name);
+    const purchases = (data.purchases || []).map(item =>
+        `${formatStatisticsDuration(item.time)} — ${item.name}${item.charges > 1 ? ` ×${item.charges}` : ''}`);
+    const abilities = (data.abilities || []).map(item => `Уровень ${item.level}: ${item.name}`);
+    grid.append(
+        createStatisticsDetailSection('Итоговые предметы', finalItems, 'Нет данных об итоговом инвентаре.'),
+        createStatisticsDetailSection('Покупки по времени', purchases, 'Журнал покупок для этого матча недоступен.'),
+        createStatisticsDetailSection('Прокачка способностей', abilities, 'Данные о прокачке для этого матча недоступны.')
+    );
+    container.append(meta, grid);
+}
+async function toggleStatisticsMatch(row, button) {
+    const details = row.querySelector('.statistics-match-details');
+    const matchId = row.dataset.matchId;
+    if (!details || !matchId) return;
+    if (!details.hidden) {
+        details.hidden = true;
+        button.setAttribute('aria-expanded', 'false');
+        return;
+    }
+    details.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    const cached = statisticsMatchDetailsCache.get(matchId);
+    if (cached) {
+        renderStatisticsMatchDetails(details, cached);
+        return;
+    }
+    const loading = document.createElement('p');
+    loading.className = 'statistics-match-detail-meta';
+    loading.textContent = 'Загружаем детали матча из OpenDota...';
+    details.replaceChildren(loading);
+    try {
+        const result = await window.tempest.getStatisticsMatchDetails(matchId);
+        if (!result?.success) throw new Error(result?.message || 'Подробности матча недоступны.');
+        statisticsMatchDetailsCache.set(matchId, result);
+        renderStatisticsMatchDetails(details, result);
+    } catch (error) {
+        console.error('Ошибка загрузки деталей матча:', error);
+        const message = document.createElement('p');
+        message.className = 'statistics-match-detail-empty';
+        message.textContent = errorMessage(error, 'Не удалось загрузить подробности матча.');
+        details.replaceChildren(message);
+    }
 }
 async function connectSteamProfile() {
     const input = $('steamProfileInput');
@@ -383,6 +570,12 @@ $('connectSteamProfile')?.addEventListener('click', connectSteamProfile);
 $('steamProfileInput')?.addEventListener('keydown', event => { if (event.key === 'Enter') connectSteamProfile(); });
 $('refreshStatistics')?.addEventListener('click', loadStatistics);
 $('disconnectSteamProfile')?.addEventListener('click', disconnectSteamProfile);
+$('loadMoreStatisticsMatches')?.addEventListener('click', loadMoreStatisticsMatches);
+$('statisticsMatches')?.addEventListener('click', event => {
+    const button = event.target instanceof Element ? event.target.closest('[data-match-toggle]') : null;
+    const row = button?.closest('.statistics-match');
+    if (button && row) toggleStatisticsMatch(row, button);
+});
 
 // INITIALIZATION
 setDisabled('launchDota', true);

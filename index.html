@@ -97,9 +97,37 @@
             <article class="panel statistics-metric"><span>Поражения</span><strong id="statLosses">—</strong></article>
             <article class="panel statistics-metric"><span>Винрейт</span><strong id="statWinrate">—</strong></article>
         </section>
-        <section class="statistics-data-grid">
-            <article class="panel statistics-list-panel"><div class="panel-heading"><h2>Часто используемые герои</h2><span class="tag">TOP 3</span></div><div id="statisticsHeroes" class="statistics-list"><p class="statistics-empty">Нет данных.</p></div></article>
-            <article class="panel statistics-list-panel"><div class="panel-heading"><h2>Последние матчи</h2><span class="tag">RECENT</span></div><div id="statisticsMatches" class="statistics-list"><p class="statistics-empty">Нет данных.</p></div></article>
+        <section class="statistics-top-heroes" aria-label="Любимые герои">
+            <article class="panel statistics-hero-card statistics-hero-card-main">
+                <div class="panel-heading"><h2>Главный герой</h2><span class="tag">TOP 1</span></div>
+                <div id="statisticsHero1" class="statistics-hero-content"><p class="statistics-empty">Нет данных.</p></div>
+            </article>
+            <div class="statistics-secondary-heroes">
+                <article class="panel statistics-hero-card">
+                    <div class="panel-heading"><h2>Второй герой</h2><span class="tag">TOP 2</span></div>
+                    <div id="statisticsHero2" class="statistics-hero-content"><p class="statistics-empty">Нет данных.</p></div>
+                </article>
+                <article class="panel statistics-hero-card">
+                    <div class="panel-heading"><h2>Третий герой</h2><span class="tag">TOP 3</span></div>
+                    <div id="statisticsHero3" class="statistics-hero-content"><p class="statistics-empty">Нет данных.</p></div>
+                </article>
+            </div>
+        </section>
+        <section class="panel statistics-history-panel">
+            <div class="panel-heading">
+                <div><h2>История игр</h2><p class="statistics-history-subtitle">Матчи, которые удалось получить из OpenDota.</p></div>
+                <span class="tag">MATCH HISTORY</span>
+            </div>
+            <div class="statistics-history-scroll">
+                <div class="statistics-history-header" aria-hidden="true">
+                    <span>Герой</span><span>Исход</span><span>К / Д / А</span><span>Время</span><span>GPM</span><span>XPM</span><span>Дата</span>
+                </div>
+                <div id="statisticsMatches" class="statistics-history-list"><p class="statistics-empty">Нет данных.</p></div>
+            </div>
+            <div class="statistics-history-footer">
+                <p id="statisticsHistoryStatus" class="statistics-history-status" role="status" aria-live="polite">Подключи Steam-профиль, чтобы увидеть матчи.</p>
+                <button id="loadMoreStatisticsMatches" class="secondary-button" type="button" disabled>Показать ещё</button>
+            </div>
         </section>
         <p class="note statistics-disclaimer">Данные загружаются из OpenDota. Для получения матчей профиль и история игр должны быть доступны публично. Первый импорт истории может занять время.</p>
     </div>
