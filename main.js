@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const si = require('systeminformation');
 const fs = require('fs');
 const path = require('path');
@@ -211,6 +211,15 @@ async function findDotaInstallation() {
     return { success: false, message: 'Dota 2 не найдена ни в одной библиотеке Steam.' };
 }
 registerIpcHandler('dota:find', findDotaInstallation);
+registerIpcHandler('dota:openFolder', async () => {
+    if (!dotaPath) throw new Error('Сначала найдите установленную Dota 2.');
+    const folder = path.resolve(dotaPath);
+    const stat = await fs.promises.stat(folder).catch(() => null);
+    if (!stat?.isDirectory()) throw new Error('Папка Dota 2 не найдена. Повторите поиск игры.');
+    const error = await shell.openPath(folder);
+    if (error) throw new Error(`Не удалось открыть папку игры: ${error}`);
+    return { success: true };
+});
 function getDotaClientVersion() {
     if (!dotaPath) return null;
     try { const s = fs.readFileSync(path.join(dotaPath, 'game', 'dota', 'steam.inf'), 'utf8'); const m = s.match(/^\s*ClientVersion\s*=\s*(\d+)\s*$/im); return m && Number.isSafeInteger(Number(m[1])) ? Number(m[1]) : null; }
