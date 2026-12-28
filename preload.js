@@ -17,6 +17,7 @@ function validatePackageId(packageId) {
 const tempestAPI = Object.freeze({
     getSystemInfo: () => ipcRenderer.invoke('system:getInfo'),
     findDota: () => ipcRenderer.invoke('dota:find'),
+    openDotaFolder: () => ipcRenderer.invoke('dota:openFolder'),
     launchDota: () => ipcRenderer.invoke('dota:launch'),
     checkDotaVersion: () => ipcRenderer.invoke('dota:version'),
     getCatalog: () => ipcRenderer.invoke('catalog:get'),
