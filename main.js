@@ -521,6 +521,23 @@ async function ensureNoPendingTransactions() {
     if (still.length) throw new Error('Есть незавершённые операции восстановления. Закройте Dota 2 и перезапустите TempestCore.');
 }
 async function recoverStaleJournal(journal, journalPath, currentVersion, expectedTarget, rollbackDirectory) {
+    const backupRoot = path.resolve(USER_DATA, 'backups', journal.packageId);
+    const backupDirs = new Set();
+    const collectBackupDir = candidate => {
+        if (typeof candidate !== 'string') return;
+        const dir = path.resolve(path.dirname(candidate));
+        if (isInsideDirectory(backupRoot, dir) && dir.toLowerCase() !== backupRoot.toLowerCase()) backupDirs.add(dir);
+    };
+    if (typeof journal.backupDirectory === 'string') {
+        const dir = path.resolve(journal.backupDirectory);
+        if (isInsideDirectory(backupRoot, dir) && dir.toLowerCase() !== backupRoot.toLowerCase()) backupDirs.add(dir);
+    }
+    if (Array.isArray(journal.files)) {
+        for (const file of journal.files) {
+            if (isPlainObject(file) && typeof file.originalBackup === 'string') collectBackupDir(file.originalBackup);
+        }
+    }
+
     if (journal.operationType === 'install') {
         for (const file of [...journal.files].reverse()) {
             if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
@@ -540,12 +557,8 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
         if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
         const expectedStaging = path.join(expectedTarget, `.tempest-staging-${journal.id}`);
         await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
-        if (typeof journal.backupDirectory === 'string') {
-            const backupRoot = path.resolve(USER_DATA, 'backups', journal.packageId);
-            const backupDir = path.resolve(journal.backupDirectory);
-            if (isInsideDirectory(backupRoot, backupDir) && backupDir !== backupRoot) await fs.promises.rm(backupDir, { recursive: true, force: true }).catch(() => {});
-        }
     } else if (journal.operationType === 'remove') {
+        const restoreOriginals = journal.restoreOriginals === true;
         for (const file of [...journal.files].reverse()) {
             if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak6[5-7]_(dir|[0-9]{3})\.vpk$/.test(file.fileName)) continue;
             const finalPath = path.join(expectedTarget, file.fileName);
@@ -558,9 +571,18 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
                     currentHash = (await sha256File(finalPath)).toLowerCase();
                 }
             } catch (error) { if (error.code !== 'ENOENT') throw error; }
-            if (exists && typeof file.packageSha256 === 'string' && currentHash === file.packageSha256.toLowerCase()) {
+            if (!exists) continue;
+            if (typeof file.packageSha256 === 'string' && currentHash === file.packageSha256.toLowerCase()) {
+                // Наш мод от старой версии — удаляем.
+                await fs.promises.rm(finalPath, { force: true });
+                continue;
+            }
+            if (restoreOriginals && typeof file.originalSha256 === 'string' && currentHash === file.originalSha256.toLowerCase()) {
+                // Удаление успело восстановить старый оригинал; после смены ClientVersion
+                // он относится к предыдущей версии Dota — удаляем, чтобы Steam восстановил актуальный.
                 await fs.promises.rm(finalPath, { force: true });
             }
+            // Любой другой файл (новый файл Steam или неизвестный) не трогаем.
         }
         if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
         const registry = await readInstallRegistry();
@@ -571,6 +593,11 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
     } else {
         throw new Error('Неизвестный тип транзакции для stale-recovery.');
     }
+
+    for (const dir of backupDirs) {
+        await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
+
     journal.status = 'stale_recovered';
     journal.recoveredAt = new Date().toISOString();
     journal.recoveryNote = `ClientVersion изменилась (было ${journal.clientVersion}, стало ${currentVersion}); старые бэкапы не применялись.`;
