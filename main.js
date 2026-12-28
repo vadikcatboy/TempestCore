@@ -591,17 +591,54 @@ async function recoverStaleJournal(journal, journalPath, currentVersion, expecte
     if (journal.operationType === 'install') {
         for (const file of [...journal.files].reverse()) {
             const finalPath = path.join(expectedTarget, file.fileName);
+            const rollbackPath = rollbackDirectory ? path.join(rollbackDirectory, file.fileName) : null;
+            let rollbackExists = false;
+            if (rollbackPath) {
+                try {
+                    const stat = await fs.promises.lstat(rollbackPath);
+                    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Rollback ${file.fileName} is not a regular file.`);
+                    if (typeof file.originalSha256 !== 'string' ||
+                        (await sha256File(rollbackPath)).toLowerCase() !== file.originalSha256.toLowerCase()) {
+                        throw new Error(`Rollback original ${file.fileName} failed hash verification.`);
+                    }
+                    rollbackExists = true;
+                } catch (error) { if (error.code !== 'ENOENT') throw error; }
+            }
+            let finalExists = false;
+            let finalHash = null;
             try {
                 const stat = await fs.promises.lstat(finalPath);
-                const isPackageFile = stat.isFile() && !stat.isSymbolicLink() &&
-                    typeof file.sha256 === 'string' &&
-                    (await sha256File(finalPath)).toLowerCase() === file.sha256.toLowerCase();
-                // При старом журнале не удаляем исходный файл, если он случайно совпадает с пакетом.
-                // Для ранее отсутствовавшего файла или подтверждённого newMoved удаление безопасно.
-                if (isPackageFile && (file.existed === false || file.newMoved === true)) {
-                    await fs.promises.rm(finalPath, { force: true });
-                }
+                if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Target ${file.fileName} is not a regular file.`);
+                finalExists = true;
+                finalHash = (await sha256File(finalPath)).toLowerCase();
             } catch (error) { if (error.code !== 'ENOENT') throw error; }
+
+            if (rollbackExists) {
+                if (finalExists) {
+                    if (typeof file.sha256 === 'string' && finalHash === file.sha256.toLowerCase() &&
+                        (file.newMoved === true || file.oldMoved === true)) {
+                        await fs.promises.rm(finalPath, { force: true });
+                    } else {
+                        throw new Error(`Target ${file.fileName} is occupied by an unknown file; original rollback is preserved.`);
+                    }
+                }
+                await fs.promises.rename(rollbackPath, finalPath);
+                continue;
+            }
+
+            if (finalExists && typeof file.originalSha256 === 'string' &&
+                finalHash === file.originalSha256.toLowerCase()) {
+                continue;
+            }
+            if (file.oldMoved === true) {
+                throw new Error(`Missing rollback original for ${file.fileName}; recovery stopped to prevent data loss.`);
+            }
+            if (finalExists && file.existed === false && typeof file.sha256 === 'string' &&
+                finalHash === file.sha256.toLowerCase()) {
+                await fs.promises.rm(finalPath, { force: true });
+            } else if (finalExists && file.newMoved === true) {
+                throw new Error(`Target ${file.fileName} cannot be safely identified; file was preserved.`);
+            }
         }
         const registry = await readInstallRegistry();
         if (Object.hasOwn(registry.packages, journal.packageId) && registry.packages[journal.packageId]?.transactionId === journal.id) {
