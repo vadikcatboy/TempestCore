@@ -411,9 +411,9 @@ registerIpcHandler('statistics:getData', async () => {
     if (!saved) return { success: true, connected: false };
     const id = saved.account_id;
     const [wl, heroes, matches, player] = await Promise.all([
-        fetchOpenDotaJson(`players/${id}/wl`),
-        fetchOpenDotaJson(`players/${id}/heroes`),
-        fetchOpenDotaJson(`players/${id}/recentMatches`),
+        fetchOpenDotaJson(`players/${id}/wl?significant=1`),
+        fetchOpenDotaJson(`players/${id}/heroes?significant=1`),
+        fetchOpenDotaJson(`players/${id}/matches?limit=100&significant=1`),
         fetchOpenDotaJson(`players/${id}`)
     ]);
     if (!isPlainObject(wl) || !Array.isArray(heroes) || !Array.isArray(matches) || !isPlainObject(player)) throw new Error('OpenDota вернула неполный набор статистики.');
@@ -431,7 +431,9 @@ registerIpcHandler('statistics:getData', async () => {
         games: Number(hero.games)||0, wins: Number(hero.win)||0,
         winrate: Number(hero.games) > 0 ? Math.round(Number(hero.win) / Number(hero.games) * 1000) / 10 : 0
     }));
-    const recentMatches = matches.slice(0, 20).map(match => ({
+    // Event mode (game_mode 19, including event modes such as Балаган безумия)
+    // is excluded explicitly in addition to OpenDota's significant-match filter.
+    const recentMatches = matches.filter(match => Number(match.game_mode) !== 19).slice(0, 20).map(match => ({
         matchId: String(match.match_id || ''),
         hero: heroNames?.[match.hero_id] || `Герой #${match.hero_id}`,
         startTime: Number(match.start_time)||0, duration: Number(match.duration)||0,
