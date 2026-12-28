@@ -99,12 +99,12 @@ function setPackageControls(card, state) {
     if (!state || state.success === false || status === 'registry_error') {
         install.disabled = true; install.textContent = 'Проверка недоступна'; remove.disabled = true; remove.hidden = true; return;
     }
-    if (status === 'installed' || status === 'catalog_mismatch') { install.disabled = true; install.textContent = status === 'installed' ? 'Установлено' : 'Установлена другая версия'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить'; return; }
+    if (status === 'installed' || status === 'catalog_mismatch') { install.disabled = true; install.textContent = status === 'installed' ? 'Оптимизация установлена' : 'Установлена предыдущая версия'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить'; return; }
     if (status === 'legacy_installed') { install.disabled = true; install.textContent = 'Установлено (legacy)'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить безопасно'; return; }
     if (status === 'modified_review') { install.disabled = true; install.textContent = 'Файлы изменены'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить безопасно'; return; }
     if (['stale', 'stale_missing', 'legacy_missing', 'legacy_review', 'stale_review'].includes(status)) { install.disabled = true; install.textContent = 'Версия устарела'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить безопасно'; return; }
     if (['missing', 'partial', 'catalog_mismatch_partial'].includes(status)) { install.disabled = true; install.textContent = 'Требуется удаление'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить'; return; }
-    if (status === 'not_installed') { install.disabled = false; install.textContent = 'Скачать и установить'; remove.disabled = true; remove.hidden = true; return; }
+    if (status === 'not_installed') { install.disabled = false; install.textContent = 'Установить высокую оптимизацию'; remove.disabled = true; remove.hidden = true; return; }
     install.disabled = true; install.textContent = 'Требуется проверка'; remove.disabled = false; remove.hidden = false; remove.textContent = 'Удалить';
 }
 async function refreshPackageStatus(pkg, card) {
@@ -145,13 +145,13 @@ async function runPackageAction(pkg, card, action) {
     } catch (error) { status.textContent = errorMessage(error, action === 'install' ? 'Ошибка установки.' : 'Ошибка удаления.'); console.error(`Ошибка операции ${action} для ${pkg.id}:`, error); }
     finally {
         activePackageOperations.delete(pkg.id);
-        install.textContent = 'Скачать и установить'; remove.textContent = 'Удалить';
+        install.textContent = 'Установить высокую оптимизацию'; remove.textContent = 'Удалить оптимизацию';
         await refreshPackageStatus(pkg, card);
     }
 }
 function renderPackages(packages) {
     const container = $('catalogPackages'); if (!container) return;
-    container.replaceChildren(); setText('packageCount', `${packages.length} PACKAGES`);
+    container.replaceChildren(); setText('packageCount', packages.length ? '1 PROFILE' : 'UNAVAILABLE');
     if (!packages.length) {
         const empty = document.createElement('div'); empty.className = 'empty-state';
         const title = document.createElement('strong'); title.textContent = 'Каталог пока пуст';
@@ -168,7 +168,7 @@ function renderPackages(packages) {
         const description = createNote('package-description', pkg.description || 'Описание отсутствует.');
         const parts = Array.isArray(pkg.parts) ? pkg.parts : [];
         const total = parts.reduce((sum, part) => sum + (Number(part.size) || 0), 0);
-        const details = createNote('note package-details', `Размер: ${formatFileSize(total)} | Файлов: ${parts.length} | ID: ${pkg.id || '—'}`);
+        const details = createNote('note package-details', `Размер комплекта: ${formatFileSize(total)} | VPK-файлов: ${parts.length}`);
         const status = createNote('note package-status', valid ? 'Проверка установки...' : 'Некорректный пакет');
         status.dataset.role = 'package-status';
         const actions = document.createElement('div'); actions.className = 'package-actions';
@@ -189,7 +189,7 @@ async function loadCatalog(forceRefresh = false) {
         if (!result || result.success !== true) throw new Error(result?.message || 'Не удалось загрузить каталог.');
         setText('catalogVersion', `VERSION ${result.catalogVersion || '--'}`);
         setText('catalogUpdated', result.updatedAt ? `Последнее обновление: ${result.updatedAt}` : 'Дата обновления неизвестна');
-        renderPackages(Array.isArray(result.packages) ? result.packages : []);
+        const packages = Array.isArray(result.packages) ? result.packages : [];\n        const profile = packages.find(pkg => pkg.id === 'minify-ru-1.0.0');\n        renderPackages(profile ? [profile] : []);
         setCatalogStatus(result.warning || (result.cached ? 'Используется сохранённая копия каталога; обновление с GitHub не подтверждено.' : 'Каталог успешно обновлён с GitHub'), result.cached ? null : true);
     } catch (error) {
         console.error('Ошибка каталога:', error); setCatalogStatus(errorMessage(error, 'Ошибка подключения к GitHub'), false);
