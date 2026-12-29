@@ -2067,3 +2067,41 @@ body[data-style="glass"] .system-panel .stat.tc-pointer-widget:hover {
   .launcher-apply-options { grid-template-columns: 1fr; }
   .launcher-apply-option { min-height: 0; }
 }
+
+
+/* Statistics hub: external Dota 2 analytics services. */
+.dashboard-statistics-shortcut { min-height: 190px; }
+.dashboard-statistics-shortcut-content { display: flex; align-items: center; gap: 22px; margin-top: 20px; }
+.dashboard-statistics-mark {
+  display: grid; place-items: center; flex: 0 0 76px; width: 76px; height: 76px;
+  border: 1px solid var(--tc-border, #505064); border-radius: 17px;
+  color: var(--tc-accent, #b9b9d8); background: color-mix(in srgb, var(--tc-raised, #292934) 80%, transparent);
+  font-size: 25px; font-weight: 800; letter-spacing: -.06em;
+}
+.dashboard-statistics-shortcut-content > div:last-child { min-width: 0; }
+.dashboard-statistics-shortcut-content strong { font-size: 16px; }
+.dashboard-statistics-shortcut-content p { margin: 7px 0 14px; color: var(--tc-muted, #a2a2b3); font-size: 12px; line-height: 1.6; }
+.statistics-sites-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.statistics-site-card { display: flex; align-items: flex-start; gap: 17px; min-width: 0; padding: 22px; }
+.statistics-site-brand {
+  display: grid; place-items: center; flex: 0 0 58px; width: 58px; height: 58px;
+  border: 1px solid var(--tc-border, #505064); border-radius: 15px;
+  color: var(--tc-text, #f3f3f7); background: var(--tc-raised, #292934);
+  font-size: 19px; font-weight: 800; letter-spacing: -.05em;
+}
+.statistics-site-copy { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; }
+.statistics-site-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; width: 100%; }
+.statistics-site-heading h2 { font-size: 17px; overflow-wrap: anywhere; }
+.statistics-site-heading .tag { font-size: 9px; }
+.statistics-site-copy p { min-height: 42px; margin-top: 10px; color: var(--tc-muted, #a2a2b3); font-size: 12px; line-height: 1.65; }
+.statistics-site-url { margin: 12px 0 15px; color: var(--tc-muted, #a2a2b3); font-size: 11px; opacity: .8; }
+.statistics-site-card button { min-height: 39px; margin-top: auto; }
+.statistics-open-status { margin-top: 16px; color: var(--tc-muted, #a2a2b3); font-size: 11px; line-height: 1.6; }
+.statistics-open-status.error { color: #e19a9a; }
+@media (max-width: 900px) { .statistics-sites-grid { grid-template-columns: 1fr; } }
+@media (max-width: 600px) {
+  .statistics-site-card { padding: 17px; gap: 13px; }
+  .statistics-site-brand { flex-basis: 48px; width: 48px; height: 48px; border-radius: 12px; }
+  .dashboard-statistics-shortcut-content { align-items: flex-start; gap: 14px; }
+  .dashboard-statistics-mark { flex-basis: 54px; width: 54px; height: 54px; font-size: 19px; }
+}
