@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com https://cdn.jsdelivr.net; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none';">
     <title>TempestCore</title>
     <link rel="stylesheet" href="style.css">
     <script src="./renderer.js" defer></script>
@@ -163,7 +163,52 @@
         </section>
         <p class="note statistics-disclaimer">Данные загружаются из OpenDota. Для получения матчей профиль и история игр должны быть доступны публично. Первый импорт истории может занять время.</p>
     </div>
-    <div class="page" id="skins"><section class="welcome"><div><p class="eyebrow">COSMETIC MANAGEMENT</p><h1>Skin Studio</h1><p class="subtitle">Управление косметическими модификациями.</p></div></section><section class="panel placeholder-panel"><h2>Skin Studio</h2><p>Раздел находится в разработке.</p></section></div>
+    <div class="page" id="skins">
+        <section class="welcome">
+            <div><p class="eyebrow">COSMETIC MANAGEMENT</p><h1>Skin Studio</h1><p class="subtitle">Каталог модификаций Dota 2 от Dota2PornFx.</p></div>
+        </section>
+        <section class="panel skin-toolbar">
+            <div class="panel-heading">
+                <div><h2>Каталог модов</h2><p class="skin-toolbar-subtitle">Поиск, просмотр и установка модификаций.</p></div>
+                <span class="tag">D2PFX</span>
+            </div>
+            <div class="skin-controls">
+                <input id="skinSearch" type="search" maxlength="120" autocomplete="off" placeholder="Поиск модификации или автора...">
+                <select id="skinCategory" aria-label="Категория модификаций"><option value="all">Все категории</option></select>
+                <select id="skinSort" aria-label="Сортировка">
+                    <option value="popular">По названию</option>
+                    <option value="newest">Сначала новые</option>
+                </select>
+                <button id="refreshSkinCatalog" class="secondary-button" type="button">Обновить каталог</button>
+                <button id="openSkinDownloads" class="secondary-button" type="button">Папка загрузок</button>
+            </div>
+            <p id="skinStatus" class="skin-status" role="status" aria-live="polite">Каталог ещё не загружен.</p>
+        </section>
+        <section class="skin-catalog-section">
+            <div class="skin-results-bar">
+                <strong id="skinResultCount">Модификации</strong>
+                <span>Превью и архивы предоставляются Dota2PornFx.</span>
+            </div>
+            <div id="skinGrid" class="skin-grid">
+                <div class="skin-empty panel"><strong>Загрузка каталога...</strong><p>Получаем список доступных модификаций.</p></div>
+            </div>
+            <div class="skin-pagination">
+                <button id="skinPrevPage" class="secondary-button" type="button" disabled>Назад</button>
+                <span id="skinPageLabel">Страница 1</span>
+                <button id="skinNextPage" class="secondary-button" type="button" disabled>Далее</button>
+            </div>
+        </section>
+        <section class="panel skin-installed-panel">
+            <div class="panel-heading">
+                <div><h2>Установленные моды</h2><p class="skin-toolbar-subtitle">Моды Skin Studio, которые можно безопасно удалить.</p></div>
+                <span class="tag">LOCAL</span>
+            </div>
+            <div id="skinInstalledList" class="skin-installed-list">
+                <p class="skin-empty-text">Здесь появятся установленные модификации.</p>
+            </div>
+        </section>
+        <p class="note skin-disclaimer">Автоматическая установка на этом этапе поддерживает VPK-архивы и русскую папку Dota 2. Остальные архивы можно скачать в отдельную папку. Для установки игра должна быть закрыта. Skin Studio использует отдельные слоты pak68–pak99, не затрагивая слоты оптимизации pak65–pak67.</p>
+    </div>
     <footer>TEMPESTCORE <span>•</span> INDEPENDENT DOTA 2 COMPANION</footer>
 </main>
 </body>
