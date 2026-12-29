@@ -24,6 +24,7 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
         if (pageName === 'optimizer') loadCatalog();
         if (pageName === 'statistics') loadStatistics();
         if (pageName === 'skins') loadSkinStudio();
+        if (pageName === 'settings') loadSettings();
     });
 }
 
@@ -60,12 +61,18 @@ async function updateSystem() {
             setText('vramUsage', `${(info.vramUsed / 1024).toFixed(1)} / ${(info.vramTotal / 1024).toFixed(1)} GB`);
             setWidth('vramBar', info.vramTotal > 0 ? info.vramUsed / info.vramTotal * 100 : 0);
         } else { setText('vramUsage', '-- / -- GB'); setWidth('vramBar', 0); }
-        setText('monitorStatus', `${info.gpuName || 'GPU не определён'} | Обновление каждые 2 секунды`);
+        setText('monitorStatus', `${info.gpuName || 'GPU не определён'} | Обновление каждые ${systemUpdateInterval / 1000} сек.`);
     } catch (error) { setText('monitorStatus', 'Ошибка получения системных данных'); console.error('Ошибка мониторинга:', error); }
     finally { systemUpdateRunning = false; }
 }
+let systemUpdateTimer = null;
+let systemUpdateInterval = 2000;
+function restartSystemUpdateTimer() {
+    if (systemUpdateTimer) clearInterval(systemUpdateTimer);
+    systemUpdateTimer = setInterval(updateSystem, systemUpdateInterval);
+}
 updateSystem();
-setInterval(updateSystem, 2000);
+restartSystemUpdateTimer();
 
 // OPTIMIZATION CATALOG
 let catalogLoading = false;
@@ -1197,6 +1204,68 @@ $('skinInstalledList')?.addEventListener('click', async event => {
         if (button.isConnected) { button.disabled = false; button.textContent = 'Удалить'; }
     }
 });
+
+// SETTINGS
+const SETTINGS_KEY = 'tempestcore.settings.v1';
+const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, monitorInterval: 2000, showMonitor: true });
+let appSettings = { ...DEFAULT_SETTINGS };
+function readSettings() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+        if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+            appSettings = {
+                compact: saved.compact === true,
+                reducedMotion: saved.reducedMotion === true,
+                monitorInterval: [2000, 5000, 10000].includes(Number(saved.monitorInterval)) ? Number(saved.monitorInterval) : DEFAULT_SETTINGS.monitorInterval,
+                showMonitor: saved.showMonitor !== false
+            };
+        }
+    } catch (error) { console.warn('Не удалось прочитать настройки:', error); }
+    applySettings();
+}
+function saveSettings() {
+    try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
+        setText('settingsSaveStatus', 'Настройки сохранены автоматически на этом компьютере.');
+    } catch (error) {
+        setText('settingsSaveStatus', 'Не удалось сохранить настройки в локальном хранилище.');
+        console.error('Ошибка сохранения настроек:', error);
+    }
+}
+function applySettings() {
+    document.body.classList.toggle('compact-ui', appSettings.compact);
+    document.body.classList.toggle('reduced-motion', appSettings.reducedMotion);
+    const monitor = document.querySelector('.system-panel');
+    if (monitor) monitor.hidden = !appSettings.showMonitor;
+    systemUpdateInterval = appSettings.monitorInterval;
+    if (systemUpdateTimer) restartSystemUpdateTimer();
+    if ($('settingCompact')) $('settingCompact').checked = appSettings.compact;
+    if ($('settingReducedMotion')) $('settingReducedMotion').checked = appSettings.reducedMotion;
+    if ($('settingMonitorInterval')) $('settingMonitorInterval').value = String(appSettings.monitorInterval);
+    if ($('settingShowMonitor')) $('settingShowMonitor').checked = appSettings.showMonitor;
+}
+function loadSettings() {
+    applySettings();
+    setText('settingsSaveStatus', 'Изменения сохраняются автоматически на этом компьютере.');
+}
+function bindSetting(id, key, transform = value => value) {
+    $(id)?.addEventListener('change', event => {
+        appSettings[key] = transform(event.target);
+        applySettings();
+        saveSettings();
+    });
+}
+bindSetting('settingCompact', 'compact', input => input.checked);
+bindSetting('settingReducedMotion', 'reducedMotion', input => input.checked);
+bindSetting('settingMonitorInterval', 'monitorInterval', input => Number(input.value));
+bindSetting('settingShowMonitor', 'showMonitor', input => input.checked);
+$('resetSettings')?.addEventListener('click', () => {
+    appSettings = { ...DEFAULT_SETTINGS };
+    applySettings();
+    saveSettings();
+    setText('settingsSaveStatus', 'Настройки сброшены к исходным значениям.');
+});
+readSettings();
 
 // INITIALIZATION
 setDisabled('launchDota', true);
