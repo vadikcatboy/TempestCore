@@ -39,17 +39,6 @@
                 </div>
                 <div id="dashboardLastMatch" class="dashboard-last-match" hidden></div>
             </article>
-            <article class="panel system-panel">
-                <div class="panel-heading"><h2>Мониторинг системы</h2><span class="tag">LIVE</span></div>
-                <div class="system-stats">
-                    <div class="stat"><span>CPU</span><strong id="cpuUsage">--%</strong><div class="progress"><div id="cpuBar"></div></div></div>
-                    <div class="stat"><span>GPU</span><strong id="gpuUsage">--%</strong><div class="progress"><div id="gpuBar"></div></div></div>
-                    <div class="stat"><span>GPU TEMP</span><strong id="gpuTemp">-- °C</strong><div class="progress"><div id="gpuTempBar"></div></div></div>
-                    <div class="stat"><span>RAM</span><strong id="ramUsage">-- / -- GB</strong><div class="progress"><div id="ramBar"></div></div></div>
-                    <div class="stat"><span>VRAM</span><strong id="vramUsage">-- / -- GB</strong><div class="progress"><div id="vramBar"></div></div></div>
-                </div>
-                <p class="note" id="monitorStatus">Получение системных данных...</p>
-            </article>
         </section>
         <section class="panel heroes-panel">
             <div class="panel-heading"><div><h2>Любимые герои</h2><p>Твои три самых часто используемых героя</p></div><span class="tag">TOP 3</span></div>
@@ -76,9 +65,33 @@
     </div>
 
     <div class="page" id="launcher">
-        <section class="welcome"><div><p class="eyebrow">GAME MANAGEMENT</p><h1>Dota 2 Launcher</h1><p class="subtitle">Управление запуском и установкой игры.</p></div><div class="game-status"><span class="status-dot" id="launcherDot"></span><div><strong>STEAM</strong><small id="steamStatus">Ожидание проверки</small></div></div></section>
-        <section class="panel launcher-panel"><div class="panel-heading"><h2>Управление игрой</h2><span class="tag">DOTA 2</span></div><div class="launcher-content"><div class="launcher-icon">D</div><h2>Dota 2</h2><p id="launcherStatus">Игра ещё не обнаружена.</p><div class="game-path"><span>Путь к игре</span><p id="gamePath">Не определён</p></div><div class="launcher-buttons"><button id="findDota">Найти Dota 2</button><button id="launchDota" class="primary-button" disabled>Запустить игру</button><button id="openDotaFolder">Открыть папку игры</button><button id="checkVersion">Проверить версию</button></div><div class="build-info"><span>ClientVersion:</span><strong id="buildId">Неизвестен</strong></div></div></section>
-        <section class="panel launcher-info"><h2>Информация</h2><p>TempestCore использует Steam для запуска Dota 2. Для работы лаунчера Steam должен быть установлен.</p></section>
+        <section class="welcome"><div><p class="eyebrow">GAME MANAGEMENT</p><h1>Dota 2 Launcher</h1><p class="subtitle">Управление запуском, параметрами и состоянием игры.</p></div><div class="game-status"><span class="status-dot" id="launcherDot"></span><div><strong>STEAM</strong><small id="steamStatus">Ожидание проверки</small></div></div></section>
+        <div class="launcher-tabs" role="tablist" aria-label="Разделы лаунчера">
+            <button class="launcher-tab active" type="button" role="tab" aria-selected="true" data-launcher-tab="launch">Запуск</button>
+            <button class="launcher-tab" type="button" role="tab" aria-selected="false" data-launcher-tab="settings">Настройки</button>
+            <button class="launcher-tab" type="button" role="tab" aria-selected="false" data-launcher-tab="monitor">Мониторинг</button>
+        </div>
+        <section class="launcher-subpage active" role="tabpanel" data-launcher-page="launch">
+            <section class="panel launcher-panel"><div class="panel-heading"><h2>Управление игрой</h2><span class="tag">DOTA 2</span></div><div class="launcher-content"><div class="launcher-icon">D</div><h2>Dota 2</h2><p id="launcherStatus">Игра ещё не обнаружена.</p><div class="game-path"><span>Путь к игре</span><p id="gamePath">Не определён</p></div><div class="launcher-buttons"><button id="findDota">Найти Dota 2</button><button id="launchDota" class="primary-button" disabled>Запустить игру</button><button id="checkVersion">Проверить версию</button></div><div class="build-info"><span>ClientVersion:</span><strong id="buildId">Неизвестен</strong></div></div></section>
+            <section class="panel launcher-info"><h2>Информация</h2><p>TempestCore использует Steam для запуска Dota 2. Для работы лаунчера Steam должен быть установлен.</p></section>
+        </section>
+        <section class="launcher-subpage" role="tabpanel" data-launcher-page="settings" hidden>
+            <section class="panel launcher-placeholder"><div class="panel-heading"><h2>Параметры запуска</h2><span class="tag">CONFIG</span></div><p>Здесь появятся режим отображения, разрешение, частота обновления, DirectX / Vulkan, пользовательские параметры и профили запуска.</p></section>
+        </section>
+        <section class="launcher-subpage" role="tabpanel" data-launcher-page="monitor" hidden>
+            <article class="panel system-panel">
+                <div class="panel-heading"><h2>Мониторинг системы</h2><span class="tag">LIVE</span></div>
+                <div class="system-stats">
+                    <div class="stat"><span>CPU</span><strong id="cpuUsage">--%</strong><div class="progress"><div id="cpuBar"></div></div></div>
+                    <div class="stat"><span>GPU</span><strong id="gpuUsage">--%</strong><div class="progress"><div id="gpuBar"></div></div></div>
+                    <div class="stat"><span>GPU TEMP</span><strong id="gpuTemp">-- °C</strong><div class="progress"><div id="gpuTempBar"></div></div></div>
+                    <div class="stat"><span>RAM</span><strong id="ramUsage">-- / -- GB</strong><div class="progress"><div id="ramBar"></div></div></div>
+                    <div class="stat"><span>VRAM</span><strong id="vramUsage">-- / -- GB</strong><div class="progress"><div id="vramBar"></div></div></div>
+                </div>
+                <p class="note" id="monitorStatus">Получение системных данных...</p>
+            </article>
+            <section class="panel launcher-placeholder"><div class="panel-heading"><h2>Игровая сессия</h2><span class="tag">SESSION</span></div><p>Длительность сессии и игровые показатели будут добавлены после проверки доступных источников данных.</p></section>
+        </section>
     </div>
 
     <div class="page" id="optimizer">
@@ -233,7 +246,6 @@
                 <label class="setting-field" for="settingMonitorInterval"><span><strong>Интервал мониторинга</strong><small>Чем больше интервал, тем реже приложение запрашивает системные данные.</small></span>
                     <select id="settingMonitorInterval"><option value="2000">2 секунды</option><option value="5000">5 секунд</option><option value="10000">10 секунд</option></select>
                 </label>
-                <label class="setting-row"><span><strong>Показывать мониторинг на главной</strong><small>Скрывает блок CPU, GPU и RAM, если он не нужен.</small></span><input id="settingShowMonitor" type="checkbox" class="setting-toggle"></label>
                 <label class="setting-row"><span><strong>Уменьшить анимации</strong><small>Отключает плавные переходы и эффекты движения.</small></span><input id="settingReducedMotion" type="checkbox" class="setting-toggle"></label>
             </article>
         </section>
