@@ -10,6 +10,23 @@ function setDisabled(id, disabled) { const el = $(id); if (el) el.disabled = Boo
 function setWidth(id, value) { const el = $(id); if (el) el.style.width = `${Math.max(0, Math.min(100, Number(value) || 0))}%`; }
 function errorMessage(error, fallback = 'Произошла ошибка.') { return error && typeof error.message === 'string' && error.message ? error.message : fallback; }
 
+// LAUNCHER SUBNAVIGATION
+for (const tab of document.querySelectorAll('[data-launcher-tab]')) {
+    tab.addEventListener('click', () => {
+        const name = tab.dataset.launcherTab;
+        for (const item of document.querySelectorAll('[data-launcher-tab]')) {
+            const active = item === tab;
+            item.classList.toggle('active', active);
+            item.setAttribute('aria-selected', String(active));
+        }
+        for (const panel of document.querySelectorAll('[data-launcher-page]')) {
+            const active = panel.dataset.launcherPage === name;
+            panel.classList.toggle('active', active);
+            panel.hidden = !active;
+        }
+    });
+}
+
 // NAVIGATION
 const navigationPages = [...document.querySelectorAll('.page')];
 const pageStage = document.querySelector('.page-stage');
@@ -345,7 +362,7 @@ async function findDota() {
         if (result?.success) {
             setLauncherStatus('Dota 2 успешно обнаружена.', true); setText('gamePath', result.path || 'Путь не определён');
             const pathEl = $('gamePath'); if (pathEl) pathEl.title = result.path || '';
-            setDisabled('launchDota', false); setDisabled('openDotaFolder', false); await checkDotaVersion();
+            setDisabled('launchDota', false); await checkDotaVersion();
         } else {
             setLauncherStatus(result?.message || 'Dota 2 не найдена. Проверь установку Steam.', false); setText('gamePath', 'Не определён');
             const pathEl = $('gamePath'); if (pathEl) pathEl.title = '';
@@ -354,19 +371,7 @@ async function findDota() {
     } catch (error) { console.error('Ошибка поиска Dota 2:', error); setLauncherStatus(`Ошибка поиска: ${errorMessage(error)}`, false); setDisabled('launchDota', true); }
     finally { if (button) { button.disabled = false; button.textContent = 'Найти Dota 2'; } }
 }
-async function openDotaFolder() {
-    const button = $('openDotaFolder');
-    if (button) { button.disabled = true; button.textContent = 'Открываем...'; }
-    try {
-        await window.tempest.openDotaFolder();
-    } catch (error) {
-        setLauncherStatus(errorMessage(error, 'Не удалось открыть папку игры.'), false);
-    } finally {
-        if (button) { button.disabled = false; button.textContent = 'Открыть папку игры'; }
-    }
-}
 const findDotaButton = $('findDota'); if (findDotaButton) findDotaButton.addEventListener('click', findDota);
-$('openDotaFolder')?.addEventListener('click', openDotaFolder);
 const launchDotaButton = $('launchDota');
 if (launchDotaButton) launchDotaButton.addEventListener('click', async () => {
     launchDotaButton.disabled = true; launchDotaButton.textContent = 'Запуск...'; setLauncherStatus('Отправляем запрос на запуск через Steam...');
@@ -1268,7 +1273,7 @@ $('skinInstalledList')?.addEventListener('click', async event => {
 
 // SETTINGS
 const SETTINGS_KEY = 'tempestcore.settings.v1';
-const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorInterval: 2000, showMonitor: true, style: 'normal', theme: 'system' });
+const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorInterval: 2000, style: 'normal', theme: 'system' });
 let appSettings = { ...DEFAULT_SETTINGS };
 function readSettings() {
     try {
@@ -1279,7 +1284,6 @@ function readSettings() {
                 reducedMotion: saved.reducedMotion === true,
                 interactiveEffects: saved.interactiveEffects !== false,
                 monitorInterval: [2000, 5000, 10000].includes(Number(saved.monitorInterval)) ? Number(saved.monitorInterval) : DEFAULT_SETTINGS.monitorInterval,
-                showMonitor: saved.showMonitor !== false,
                 style: ['normal', 'matte', 'glass', 'carbon', 'neon', 'contrast'].includes(saved.style) ? saved.style : DEFAULT_SETTINGS.style,
                 theme: ['system', 'dark', 'light', 'navy', 'blue', 'sky', 'darkred', 'red', 'pink'].includes(saved.theme) ? saved.theme : DEFAULT_SETTINGS.theme
             };
@@ -1310,17 +1314,12 @@ function applySettings() {
     }
     document.body.dataset.style = appSettings.style;
     document.body.dataset.theme = appSettings.theme;
-    const monitor = document.querySelector('.system-panel');
-    if (monitor) monitor.hidden = !appSettings.showMonitor;
-    const monitorGrid = document.querySelector('.monitor-grid');
-    if (monitorGrid) monitorGrid.classList.toggle('monitor-hidden', !appSettings.showMonitor);
     systemUpdateInterval = appSettings.monitorInterval;
     if (systemUpdateTimer) restartSystemUpdateTimer();
     if ($('settingCompact')) $('settingCompact').checked = appSettings.compact;
     if ($('settingReducedMotion')) $('settingReducedMotion').checked = appSettings.reducedMotion;
     if ($('settingInteractiveEffects')) $('settingInteractiveEffects').checked = appSettings.interactiveEffects;
     if ($('settingMonitorInterval')) $('settingMonitorInterval').value = String(appSettings.monitorInterval);
-    if ($('settingShowMonitor')) $('settingShowMonitor').checked = appSettings.showMonitor;
     if ($('settingStyle')) $('settingStyle').value = appSettings.style;
     if ($('settingTheme')) $('settingTheme').value = appSettings.theme;
 }
@@ -1339,7 +1338,6 @@ bindSetting('settingCompact', 'compact', input => input.checked);
 bindSetting('settingReducedMotion', 'reducedMotion', input => input.checked);
 bindSetting('settingInteractiveEffects', 'interactiveEffects', input => input.checked);
 bindSetting('settingMonitorInterval', 'monitorInterval', input => Number(input.value));
-bindSetting('settingShowMonitor', 'showMonitor', input => input.checked);
 bindSetting('settingStyle', 'style', input => input.value);
 bindSetting('settingTheme', 'theme', input => input.value);
 $('resetSettings')?.addEventListener('click', () => {
