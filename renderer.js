@@ -361,12 +361,10 @@ async function findDota() {
     try {
         const result = await window.tempest.findDota();
         if (result?.success) {
-            setLauncherStatus('Dota 2 успешно обнаружена.', true); setText('gamePath', result.path || 'Путь не определён');
-            const pathEl = $('gamePath'); if (pathEl) pathEl.title = result.path || '';
+            setLauncherStatus('Dota 2 успешно обнаружена.', true);
             setDisabled('launchDota', false); await checkDotaVersion();
         } else {
-            setLauncherStatus(result?.message || 'Dota 2 не найдена. Проверь установку Steam.', false); setText('gamePath', 'Не определён');
-            const pathEl = $('gamePath'); if (pathEl) pathEl.title = '';
+            setLauncherStatus(result?.message || 'Dota 2 не найдена. Проверь установку Steam.', false);
             setText('buildId', 'Неизвестен'); setText('dashboardBuild', 'Не проверено'); setDisabled('launchDota', true);
         }
     } catch (error) { console.error('Ошибка поиска Dota 2:', error); setLauncherStatus(`Ошибка поиска: ${errorMessage(error)}`, false); setDisabled('launchDota', true); }
