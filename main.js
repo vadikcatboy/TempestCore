@@ -335,7 +335,11 @@ registerIpcHandler('system:getInfo', async () => {
 const STEAM_ID64_BASE = 76561197960265728n;
 const OPENDOTA_API = 'https://api.opendota.com/api';
 const OPENDOTA_HOSTS = new Set(['api.opendota.com']);
-const DOTA_HERO_IMAGE_HOSTS = new Set(['cdn.cloudflare.steamstatic.com']);
+const DOTA_HERO_IMAGE_HOSTS = new Set([
+    'cdn.cloudflare.steamstatic.com',
+    'cdn.steamstatic.com',
+    'cdn.akamai.steamstatic.com'
+]);
 const STATISTICS_PROFILE_PATH = () => path.join(USER_DATA, 'statistics-profile.json');
 let cachedDotaHeroes = null;
 let cachedDotaHeroImages = null;
@@ -457,7 +461,7 @@ async function fetchHeroPortraitData(imageUrl) {
                 signal: AbortSignal.timeout(15000),
                 headers: { Accept: 'image/png', 'User-Agent': 'TempestCore/0.2.0' }
             }, 2, DOTA_HERO_IMAGE_HOSTS);
-            if (!response.ok || new URL(response.url).hostname !== 'cdn.cloudflare.steamstatic.com' ||
+            if (!response.ok || !DOTA_HERO_IMAGE_HOSTS.has(new URL(response.url).hostname) ||
                 !/^image\/png(?:;|$)/i.test(response.headers.get('content-type') || '')) {
                 await response.body?.cancel().catch(() => {});
                 return null;
@@ -467,16 +471,21 @@ async function fetchHeroPortraitData(imageUrl) {
             if (bytes.length < 32 || !bytes.subarray(0,8).equals(pngSignature)) return null;
             return `data:image/png;base64,${bytes.toString('base64')}`;
         } catch (error) {
-            console.warn('Не удалось загрузить портрет героя:', error?.message || error);
+            console.warn(`Не удалось загрузить портрет героя (${url.hostname}${url.pathname}):`, error?.message || error);
             return null;
         }
     })();
-    HERO_PORTRAIT_DATA_CACHE.set(cacheKey,pending);
-    if (HERO_PORTRAIT_DATA_CACHE.size>256) {
-        const first=HERO_PORTRAIT_DATA_CACHE.keys().next().value;
-        if(first!==undefined && first!==cacheKey) HERO_PORTRAIT_DATA_CACHE.delete(first);
+    HERO_PORTRAIT_DATA_CACHE.set(cacheKey, pending);
+    const data = await pending;
+    // Retry on a later refresh after temporary CDN/network failures.
+    if (!data && HERO_PORTRAIT_DATA_CACHE.get(cacheKey) === pending) {
+        HERO_PORTRAIT_DATA_CACHE.delete(cacheKey);
     }
-    return pending;
+    if (HERO_PORTRAIT_DATA_CACHE.size > 256) {
+        const first = HERO_PORTRAIT_DATA_CACHE.keys().next().value;
+        if (first !== undefined && first !== cacheKey) HERO_PORTRAIT_DATA_CACHE.delete(first);
+    }
+    return data;
 }
 async function attachStatisticsHeroPortraits(entries) {
     const list=Array.isArray(entries)?entries:[];
