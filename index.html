@@ -127,16 +127,25 @@
                 <p class="launcher-settings-status" id="launcherSettingsStatus" role="status" aria-live="polite">Параметры сохраняются автоматически.</p>
             </section>
             <section class="panel launcher-settings-panel launcher-apply-mode-panel">
-                <div class="panel-heading"><div><h2>Применение параметров запуска</h2><p>Выбери, где TempestCore будет хранить настройки Dota 2.</p></div><span class="tag">APPLY MODE</span></div>
-                <label class="launcher-setting">
-                    <span>Способ применения</span>
-                    <select id="launcherApplyMode">
-                        <option value="temporary">Только через TempestCore</option>
-                        <option value="steam">Сохранять в Steam</option>
-                    </select>
-                    <small>Временный режим передаёт параметры только при запуске из TempestCore и не меняет настройки Steam. Постоянный режим записывает текущие параметры в свойства Dota 2 → «Параметры запуска». При смене профиля TempestCore заменит ранее записанный им набор, сохранив исходные параметры Steam.</small>
-                </label>
-                <p class="launcher-settings-status" id="launcherApplyModeInfo" role="status" aria-live="polite">Временный режим: параметры действуют только при запуске через TempestCore.</p>
+                <div class="panel-heading"><div><h2>Применение параметров запуска</h2><p>Выбери, как TempestCore будет передавать параметры Dota 2.</p></div><span class="tag">APPLY MODE</span></div>
+                <div class="launcher-apply-options" role="group" aria-label="Способ применения параметров запуска">
+                    <button type="button" class="launcher-apply-option" data-launcher-apply-mode="temporary" aria-pressed="true">
+                        <span class="launcher-apply-option-top">
+                            <strong>Временное применение</strong>
+                            <span class="launcher-apply-check" aria-hidden="true">✓</span>
+                        </span>
+                        <span class="launcher-apply-description">Параметры передаются Dota 2 только при запуске через TempestCore. Настройки Steam не изменяются.</span>
+                        <span class="launcher-apply-recommend">Рекомендуем</span>
+                    </button>
+                    <button type="button" class="launcher-apply-option" data-launcher-apply-mode="steam" aria-pressed="false">
+                        <span class="launcher-apply-option-top">
+                            <strong>Сохранение в Steam</strong>
+                            <span class="launcher-apply-check" aria-hidden="true">✓</span>
+                        </span>
+                        <span class="launcher-apply-description">Параметры записываются в свойства Dota 2 → «Параметры запуска» и остаются там после закрытия TempestCore. Для записи и восстановления настроек Steam должен быть полностью закрыт.</span>
+                    </button>
+                </div>
+                <p class="launcher-settings-status" id="launcherApplyModeInfo" role="status" aria-live="polite">Выбрано временное применение. Параметры действуют только при запуске через TempestCore.</p>
             </section>
             <section class="panel launcher-settings-panel launch-profiles-panel">
                 <div class="panel-heading"><div><h2>Профили запуска</h2><p>Сохраняй разные наборы параметров и переключайся между ними.</p></div><span class="tag">PROFILES</span></div>
