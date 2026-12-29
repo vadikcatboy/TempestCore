@@ -13,6 +13,7 @@ function errorMessage(error, fallback = 'Произошла ошибка.') { re
 // LAUNCHER SUBNAVIGATION
 for (const tab of document.querySelectorAll('[data-launcher-tab]')) {
     tab.addEventListener('click', () => {
+        if (tab.disabled) return;
         const name = tab.dataset.launcherTab;
         for (const item of document.querySelectorAll('[data-launcher-tab]')) {
             const active = item === tab;
@@ -145,12 +146,12 @@ async function updateSystem() {
 }
 let systemUpdateTimer = null;
 let systemUpdateInterval = 2000;
+let activeSystemUpdateInterval = 0;
 function restartSystemUpdateTimer() {
     if (systemUpdateTimer) clearInterval(systemUpdateTimer);
+    activeSystemUpdateInterval = systemUpdateInterval;
     systemUpdateTimer = setInterval(updateSystem, systemUpdateInterval);
 }
-updateSystem();
-restartSystemUpdateTimer();
 
 // OPTIMIZATION CATALOG
 let catalogLoading = false;
@@ -1273,7 +1274,7 @@ $('skinInstalledList')?.addEventListener('click', async event => {
 
 // SETTINGS
 const SETTINGS_KEY = 'tempestcore.settings.v1';
-const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorInterval: 2000, style: 'normal', theme: 'system' });
+const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorEnabled: true, monitorInterval: 2000, style: 'normal', theme: 'system' });
 let appSettings = { ...DEFAULT_SETTINGS };
 function readSettings() {
     try {
@@ -1283,6 +1284,7 @@ function readSettings() {
                 compact: saved.compact === true,
                 reducedMotion: saved.reducedMotion === true,
                 interactiveEffects: saved.interactiveEffects !== false,
+                monitorEnabled: saved.monitorEnabled !== false,
                 monitorInterval: [2000, 5000, 10000].includes(Number(saved.monitorInterval)) ? Number(saved.monitorInterval) : DEFAULT_SETTINGS.monitorInterval,
                 style: ['normal', 'matte', 'glass', 'carbon', 'neon', 'contrast'].includes(saved.style) ? saved.style : DEFAULT_SETTINGS.style,
                 theme: ['system', 'dark', 'light', 'navy', 'blue', 'sky', 'darkred', 'red', 'pink'].includes(saved.theme) ? saved.theme : DEFAULT_SETTINGS.theme
@@ -1315,10 +1317,32 @@ function applySettings() {
     document.body.dataset.style = appSettings.style;
     document.body.dataset.theme = appSettings.theme;
     systemUpdateInterval = appSettings.monitorInterval;
-    if (systemUpdateTimer) restartSystemUpdateTimer();
+    const monitorTab = document.querySelector('[data-launcher-tab="monitor"]');
+    const monitorPage = document.querySelector('[data-launcher-page="monitor"]');
+    if (monitorTab) {
+        monitorTab.disabled = !appSettings.monitorEnabled;
+        monitorTab.setAttribute('aria-disabled', String(!appSettings.monitorEnabled));
+        monitorTab.title = appSettings.monitorEnabled ? '' : 'Мониторинг отключён в настройках производительности';
+    }
+    if (!appSettings.monitorEnabled && monitorPage?.classList.contains('active')) {
+        const launchTab = document.querySelector('[data-launcher-tab="launch"]');
+        launchTab?.click();
+    }
+    if (appSettings.monitorEnabled) {
+        if (!systemUpdateTimer) {
+            updateSystem();
+            restartSystemUpdateTimer();
+        } else if (systemUpdateTimer && systemUpdateInterval !== activeSystemUpdateInterval) {
+            restartSystemUpdateTimer();
+        }
+    } else if (systemUpdateTimer) {
+        clearInterval(systemUpdateTimer);
+        systemUpdateTimer = null;
+    }
     if ($('settingCompact')) $('settingCompact').checked = appSettings.compact;
     if ($('settingReducedMotion')) $('settingReducedMotion').checked = appSettings.reducedMotion;
     if ($('settingInteractiveEffects')) $('settingInteractiveEffects').checked = appSettings.interactiveEffects;
+    if ($('settingMonitorEnabled')) $('settingMonitorEnabled').checked = appSettings.monitorEnabled;
     if ($('settingMonitorInterval')) $('settingMonitorInterval').value = String(appSettings.monitorInterval);
     if ($('settingStyle')) $('settingStyle').value = appSettings.style;
     if ($('settingTheme')) $('settingTheme').value = appSettings.theme;
@@ -1337,6 +1361,7 @@ function bindSetting(id, key, transform = value => value) {
 bindSetting('settingCompact', 'compact', input => input.checked);
 bindSetting('settingReducedMotion', 'reducedMotion', input => input.checked);
 bindSetting('settingInteractiveEffects', 'interactiveEffects', input => input.checked);
+bindSetting('settingMonitorEnabled', 'monitorEnabled', input => input.checked);
 bindSetting('settingMonitorInterval', 'monitorInterval', input => Number(input.value));
 bindSetting('settingStyle', 'style', input => input.value);
 bindSetting('settingTheme', 'theme', input => input.value);
