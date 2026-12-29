@@ -122,15 +122,21 @@ function flattenCatalog(modsJson, manifestJson) {
             typeof file.url !== 'string' || !Number.isSafeInteger(file.size) || file.size < 1 ||
             file.size > MAX_ARCHIVE_BYTES || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.sha256)) continue;
         let url;
-        try { url = new URL(file.url); } catch { continue; }
+        let safeName;
+        let safeAsset;
+        try {
+            url = new URL(file.url);
+            safeName = safeFileName(file.name);
+            safeAsset = typeof file.asset === 'string' ? safeFileName(file.asset) : safeName;
+        } catch (_) { continue; }
         if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password || url.port ||
             !/^\/h6rd\/Dota2PornFx\/releases\/download\/[a-z0-9._-]+\/[^/]+$/i.test(url.pathname)) continue;
         const key = normalizeKey(file.category + '/' + file.name);
         if (!filesByKey.has(key)) {
             filesByKey.set(key, {
                 category: file.category,
-                name: safeFileName(file.name),
-                asset: typeof file.asset === 'string' ? safeFileName(file.asset) : safeFileName(file.name),
+                name: safeName,
+                asset: safeAsset,
                 tag: typeof file.tag === 'string' ? file.tag.slice(0, 80) : '',
                 size: file.size,
                 sha256: file.sha256.toLowerCase(),
@@ -160,6 +166,18 @@ function flattenCatalog(modsJson, manifestJson) {
                 previewFallback: makePreviewFallbackUrl(categoryId, typeof style.preview === 'string' ? style.preview : mod.preview),
                 release: releaseFile
             });
+        }
+        if (!variants.length && typeof mod.file === 'string') {
+            try {
+                const baseName = safeFileName(mod.file);
+                const releaseFile = filesByKey.get(normalizeKey(categoryId + '/' + baseName));
+                if (releaseFile) variants.push({
+                    label: '', fileName: baseName,
+                    preview: makePreviewUrl(categoryId, typeof mod.preview === 'string' ? mod.preview : ''),
+                    previewFallback: makePreviewFallbackUrl(categoryId, typeof mod.preview === 'string' ? mod.preview : ''),
+                    release: releaseFile
+                });
+            } catch (_) { }
         }
         if (!variants.length) return;
         const idSeed = categoryId + '\0' + (groupId || '') + '\0' + mod.name;
