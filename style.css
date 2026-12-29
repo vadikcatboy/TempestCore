@@ -51,18 +51,9 @@ nav a.active { border-bottom: 2px solid #a6a6d8; padding-bottom: 6px; }
 .bottom-card p { color: #9292a2; font-size: 12px; margin-top: 7px; }
 footer { margin-top: auto; padding: 10px 5px 2px; color: #696977; text-align: center; font-size: 10px; letter-spacing: 1.5px; }
 footer span { color: #aaaac4; }
+.app { position: relative; }
 .page { display: none; flex-direction: column; gap: 14px; }
 .page.active-page { display: flex; }
-.page-transition-forward { animation: page-swipe-forward 480ms cubic-bezier(.65, 0, .35, 1) both; }
-.page-transition-backward { animation: page-swipe-backward 480ms cubic-bezier(.65, 0, .35, 1) both; }
-@keyframes page-swipe-forward {
-    from { transform: translateX(28px); }
-    to { transform: translateX(0); }
-}
-@keyframes page-swipe-backward {
-    from { transform: translateX(-28px); }
-    to { transform: translateX(0); }
-}
 .launcher-panel { min-height: 390px; }
 .launcher-content { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 35px 15px; }
 .launcher-icon { width: 75px; height: 75px; display: grid; place-items: center; background: linear-gradient(145deg, #39394a, #24242d); border: 1px solid #656581; border-radius: 17px; font-size: 34px; font-weight: bold; margin-bottom: 15px; }
