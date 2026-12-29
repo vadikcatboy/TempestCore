@@ -1432,8 +1432,7 @@ function currentLaunchConfig() {
         resolution: appSettings.launcherResolution,
         refreshRate: appSettings.launcherRefreshRate,
         renderer: appSettings.launcherRenderer,
-        customArgs: appSettings.launcherCustomArgs,
-        applyMode: appSettings.launcherApplyMode
+        customArgs: appSettings.launcherCustomArgs
     };
 }
 function applyLaunchConfig(profile) {
