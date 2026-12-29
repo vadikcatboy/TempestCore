@@ -869,12 +869,42 @@ function skinElement(tag, className, value) {
     if (value !== undefined && value !== null) element.textContent = String(value);
     return element;
 }
+const SKIN_FAVORITES_KEY = 'tempestcore.skinStudio.favorites.v1';
+function readSkinFavorites() {
+    try {
+        const saved = JSON.parse(window.localStorage.getItem(SKIN_FAVORITES_KEY) || '[]');
+        return Array.isArray(saved)
+            ? [...new Set(saved.filter(id => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id)))].slice(0, 10000)
+            : [];
+    } catch (error) {
+        console.warn('Не удалось прочитать избранное Skin Studio:', error);
+        return [];
+    }
+}
+let skinFavoriteIds = readSkinFavorites();
+function toggleSkinFavorite(modId) {
+    const wasFavorite = skinFavoriteIds.includes(modId);
+    const next = wasFavorite
+        ? skinFavoriteIds.filter(id => id !== modId)
+        : [...skinFavoriteIds, modId];
+    try {
+        window.localStorage.setItem(SKIN_FAVORITES_KEY, JSON.stringify(next));
+        skinFavoriteIds = next;
+        renderSkinCategories();
+        renderSkinGrid();
+        setSkinStatus(wasFavorite ? 'Мод удалён из избранного.' : 'Мод добавлен в избранное.');
+    } catch (error) {
+        console.error('Не удалось сохранить избранное Skin Studio:', error);
+        setSkinStatus('Не удалось сохранить избранное. Проверь доступ к локальному хранилищу приложения.', true);
+    }
+}
 function renderSkinCategories() {
     const select = $('skinCategory');
     if (!select || !skinCatalogData) return;
     const selected = select.value || 'all';
     select.replaceChildren();
     select.appendChild(new Option('Все категории', 'all'));
+    select.appendChild(new Option('Избранное (' + skinFavoriteIds.length + ')', 'favorites'));
     for (const category of skinCatalogData.categories || []) {
         select.appendChild(new Option(category.name + ' (' + category.count + ')', category.id));
     }
@@ -886,8 +916,10 @@ function getFilteredSkinMods() {
     const category = $('skinCategory')?.value || 'all';
     const sort = $('skinSort')?.value || 'popular';
     const installedIds = new Set(skinInstalledData.map(item => item.id));
+    const favoriteIds = new Set(skinFavoriteIds);
     const list = skinCatalogData.mods.filter(mod => {
-        if (category !== 'all' && mod.category !== category) return false;
+        if (category === 'favorites' && !favoriteIds.has(mod.id)) return false;
+        if (category !== 'all' && category !== 'favorites' && mod.category !== category) return false;
         if (!query) return true;
         return [mod.name, mod.author, mod.categoryName, mod.groupName].some(value =>
             String(value || '').toLocaleLowerCase('ru-RU').includes(query)
@@ -1002,15 +1034,18 @@ function createSkinCard(mod) {
     }
 
     const actions = skinElement('div', 'skin-card-actions');
-    const download = skinElement('button', 'secondary-button', 'Скачать');
-    download.type = 'button';
-    download.dataset.skinAction = 'download';
-    download.disabled = false;
+    const isFavorite = skinFavoriteIds.includes(mod.id);
+    const favorite = skinElement('button', 'secondary-button skin-favorite-button', isFavorite ? '★' : '☆');
+    favorite.type = 'button';
+    favorite.dataset.skinFavorite = mod.id;
+    favorite.title = isFavorite ? 'Убрать из избранного' : 'Добавить в избранное';
+    favorite.setAttribute('aria-label', favorite.title);
+    favorite.setAttribute('aria-pressed', String(isFavorite));
     const install = skinElement('button', 'primary-button', installed ? 'Установлен · pak' + installed.slot : 'Установить');
     install.type = 'button';
     install.dataset.skinAction = 'install';
     install.disabled = Boolean(installed);
-    actions.append(download, install);
+    actions.append(favorite, install);
     body.appendChild(actions);
     if (mod.tags?.effects || mod.tags?.icons) {
         const tags = skinElement('div', 'skin-card-tags');
@@ -1133,8 +1168,15 @@ $('skinSort')?.addEventListener('change', () => { skinPage = 1; renderSkinGrid()
 $('skinPrevPage')?.addEventListener('click', () => { skinPage = Math.max(1, skinPage - 1); renderSkinGrid(); });
 $('skinNextPage')?.addEventListener('click', () => { skinPage++; renderSkinGrid(); });
 $('skinGrid')?.addEventListener('click', event => {
-    const button = event.target instanceof Element ? event.target.closest('[data-skin-action]') : null;
-    if (button) runSkinCardAction(button, button.dataset.skinAction);
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const favoriteButton = target.closest('[data-skin-favorite]');
+    if (favoriteButton) {
+        toggleSkinFavorite(favoriteButton.dataset.skinFavorite);
+        return;
+    }
+    const actionButton = target.closest('[data-skin-action]');
+    if (actionButton) runSkinCardAction(actionButton, actionButton.dataset.skinAction);
 });
 $('skinInstalledList')?.addEventListener('click', async event => {
     const button = event.target instanceof Element ? event.target.closest('[data-skin-remove]') : null;
