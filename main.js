@@ -1669,11 +1669,16 @@ function buildDotaGameLaunchArgs(config) {
     if (text.length > 500 || /[;"'\\\\&|<>\x00-\x1f]/.test(text)) throw new Error('Дополнительные параметры содержат недопустимые символы или превышают лимит 500 символов.');
     const tokens = text.trim() ? text.trim().split(/\s+/) : [];
     const allowed = new Set(['-novid', '-console', '-high', '-nojoy', '-nohltv', '-preload', '-vconsole']);
+    const allowedLanguages = new Set(['english', 'russian', 'schinese', 'tchinese', 'japanese', 'koreana', 'thai', 'bulgarian', 'czech', 'danish', 'dutch', 'finnish', 'french', 'german', 'greek', 'hungarian', 'italian', 'norwegian', 'polish', 'brazilian', 'portuguese', 'romanian', 'russian', 'spanish', 'swedish', 'turkish', 'ukrainian', 'vietnamese']);
     const seen = new Set();
     for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
         if (allowed.has(token) && !seen.has(token)) { seen.add(token); args.push(token); continue; }
-        if (token === '+fps_max' && i + 1 < tokens.length && /^\d{1,4}$/.test(tokens[i + 1])) {
+        if (token === '-language' && i + 1 < tokens.length) {
+            const language = tokens[i + 1].toLowerCase();
+            if (allowedLanguages.has(language) && !seen.has(token)) { seen.add(token); args.push(token, language); i++; continue; }
+        }
+        if (token === '+fps_max' && i + 1 < tokens.length && /^\\d{1,4}$/.test(tokens[i + 1])) {
             const limit = Number(tokens[i + 1]);
             if (limit <= 1000 && !seen.has(token)) { seen.add(token); args.push(token, String(limit)); i++; continue; }
         }
