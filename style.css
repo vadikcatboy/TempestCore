@@ -1188,7 +1188,7 @@ body[data-style="glass"]::before {
   inset: -18%;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 24% 34%, rgba(255,255,255,.095), transparent 28%),
+    radial-gradient(ellipse at 24% 34%, rgba(255,255,255,.025), transparent 28%),
     radial-gradient(ellipse at 76% 66%, color-mix(in srgb, var(--tc-accent) 13%, transparent), transparent 32%);
   filter: blur(48px);
 }
@@ -1196,7 +1196,7 @@ body[data-style="glass"] .app {
   position: relative;
   z-index: 1;
   background: color-mix(in srgb, var(--tc-app) 43%, transparent);
-  border: 1px solid rgba(255,255,255,.20);
+  border: 1px solid rgba(255,255,255,.065);
   border-radius: 27px;
   box-shadow:
     0 28px 80px rgba(0,0,0,.28),
@@ -1217,22 +1217,22 @@ body[data-style="glass"] .statistics-hero-card-main {
   isolation: isolate;
   overflow: hidden;
   background:
-    linear-gradient(145deg, rgba(255,255,255,.135), rgba(255,255,255,.035) 38%, rgba(255,255,255,.018) 72%, rgba(255,255,255,.075)),
+    linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.022) 38%, rgba(255,255,255,.012) 72%, rgba(255,255,255,.035)),
     color-mix(in srgb, var(--tc-surface) 38%, transparent);
-  border: 1px solid rgba(255,255,255,.23);
+  border: 1px solid rgba(255,255,255,.085);
   border-radius: 19px;
   box-shadow:
     0 12px 32px rgba(0,0,0,.13),
-    inset 0 1px 0 rgba(255,255,255,.34),
-    inset 1px 0 0 rgba(255,255,255,.09),
-    inset 0 -1px 0 rgba(255,255,255,.10);
+    inset 0 1px 0 rgba(255,255,255,.19),
+    inset 1px 0 0 rgba(255,255,255,.03),
+    inset 0 -1px 0 rgba(255,255,255,.06);
   backdrop-filter: blur(26px) saturate(185%);
   -webkit-backdrop-filter: blur(26px) saturate(185%);
 }
 body[data-style="glass"] .welcome {
   background:
-    radial-gradient(ellipse at 12% 0%, rgba(255,255,255,.16), transparent 48%),
-    linear-gradient(112deg, rgba(255,255,255,.14), rgba(255,255,255,.025) 62%, rgba(255,255,255,.075)),
+    radial-gradient(ellipse at 12% 0%, rgba(255,255,255,.085), transparent 48%),
+    linear-gradient(112deg, rgba(255,255,255,.075), rgba(255,255,255,.025) 62%, rgba(255,255,255,.035)),
     color-mix(in srgb, var(--tc-raised) 35%, transparent);
 }
 body[data-style="glass"] .top-panel::after,
@@ -1246,8 +1246,8 @@ body[data-style="glass"] .welcome::after {
   pointer-events: none;
   border-radius: inherit;
   background:
-    linear-gradient(118deg, rgba(255,255,255,.13), transparent 19% 76%, rgba(255,255,255,.045)),
-    linear-gradient(180deg, rgba(255,255,255,.055), transparent 32%);
+    linear-gradient(118deg, rgba(255,255,255,.065), transparent 19% 76%, rgba(255,255,255,.025)),
+    linear-gradient(180deg, rgba(255,255,255,.03), transparent 32%);
   opacity: .8;
 }
 body[data-style="glass"] .top-panel > *,
@@ -1268,17 +1268,17 @@ body[data-style="glass"] .settings-about-grid div,
 body[data-style="glass"] .setting-field select,
 body[data-style="glass"] .statistics-connect-row input {
   background: color-mix(in srgb, var(--tc-raised) 34%, transparent);
-  border: 1px solid rgba(255,255,255,.17);
+  border: 1px solid rgba(255,255,255,.12);
   border-radius: 12px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 5px 16px rgba(0,0,0,.07);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.11), 0 5px 16px rgba(0,0,0,.07);
   backdrop-filter: blur(18px) saturate(165%);
   -webkit-backdrop-filter: blur(18px) saturate(165%);
 }
 body[data-style="glass"] .tag {
   background: rgba(255,255,255,.075);
-  border: 1px solid rgba(255,255,255,.22);
+  border: 1px solid rgba(255,255,255,.15);
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -1286,14 +1286,61 @@ body[data-style="glass"] .primary-button,
 body[data-style="glass"] .secondary-button,
 body[data-style="glass"] .launcher-buttons button,
 body[data-style="glass"] .package-actions button {
-  border: 1px solid rgba(255,255,255,.24);
+  border: 1px solid rgba(255,255,255,.17);
   border-radius: 12px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.23), 0 7px 18px rgba(0,0,0,.14);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.085), 0 7px 18px rgba(0,0,0,.14);
 }
 body[data-style="glass"] .panel-heading h2,
 body[data-style="glass"] .welcome h1,
 body[data-style="glass"] .logo { text-shadow: 0 1px 12px rgba(0,0,0,.16); }
 body[data-style="glass"] .statistics-match { overflow: hidden; }
+
+/* Glass interaction: restrained lift, tactile press and soft refraction. */
+body[data-style="glass"] button,
+body[data-style="glass"] .primary-button,
+body[data-style="glass"] .secondary-button,
+body[data-style="glass"] nav a,
+body[data-style="glass"] .setting-toggle,
+body[data-style="glass"] select {
+  transition:
+    transform .18s cubic-bezier(.2,.75,.25,1),
+    background-color .2s ease,
+    border-color .2s ease,
+    box-shadow .2s ease,
+    filter .2s ease,
+    color .2s ease;
+}
+body[data-style="glass"] button:not(:disabled):hover,
+body[data-style="glass"] .primary-button:not(:disabled):hover,
+body[data-style="glass"] .secondary-button:not(:disabled):hover {
+  transform: translateY(-2px);
+  filter: brightness(1.07);
+  border-color: rgba(255,255,255,.28);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 10px 22px rgba(0,0,0,.19);
+}
+body[data-style="glass"] button:not(:disabled):active,
+body[data-style="glass"] .primary-button:not(:disabled):active,
+body[data-style="glass"] .secondary-button:not(:disabled):active {
+  transform: translateY(1px) scale(.975);
+  filter: brightness(.97);
+  box-shadow: inset 0 2px 5px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.10);
+}
+body[data-style="glass"] nav a:hover {
+  transform: translateY(-1px);
+  color: var(--tc-text);
+  text-shadow: 0 2px 12px color-mix(in srgb, var(--tc-accent) 22%, transparent);
+}
+body[data-style="glass"] .setting-toggle:hover,
+body[data-style="glass"] select:hover {
+  border-color: rgba(255,255,255,.27);
+  filter: brightness(1.08);
+}
+body[data-style="glass"] button:focus-visible,
+body[data-style="glass"] nav a:focus-visible,
+body[data-style="glass"] select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--tc-accent) 75%, white);
+  outline-offset: 3px;
+}
 @media (prefers-reduced-transparency: reduce) {
   body[data-style="glass"] .app,
   body[data-style="glass"] .top-panel,
@@ -1320,10 +1367,10 @@ body[data-style="carbon"] .optimization-package-list .package-card,
 body[data-style="carbon"] .statistics-match,
 body[data-style="carbon"] .statistics-hero-card-main {
   background-color: var(--tc-surface);
-  background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.045) 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, rgba(0,0,0,.18) 0 1px, transparent 1px 5px), linear-gradient(145deg, color-mix(in srgb, var(--tc-raised) 60%, transparent), var(--tc-surface));
+  background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.025) 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, rgba(0,0,0,.18) 0 1px, transparent 1px 5px), linear-gradient(145deg, color-mix(in srgb, var(--tc-raised) 60%, transparent), var(--tc-surface));
   border: 1px solid color-mix(in srgb, var(--tc-border) 60%, #aeb7c5 40%);
   border-radius: 10px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 7px 18px rgba(0,0,0,.18);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 7px 18px rgba(0,0,0,.18);
 }
 body[data-style="carbon"] .welcome { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.04) 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, rgba(0,0,0,.16) 0 1px, transparent 1px 5px), linear-gradient(110deg, var(--tc-raised), var(--tc-surface)); }
 body[data-style="carbon"] .tag,
