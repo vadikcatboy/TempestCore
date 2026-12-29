@@ -1645,11 +1645,46 @@ registerIpcHandler('package:remove', async (_event, id) => {
     finally { if (acquired) activePackageOperations.delete(id); }
 });
 
-registerIpcHandler('dota:launch',async()=>{
-    if(!dotaPath){const f=await findDotaInstallation();if(!f.success)return f;}
-    const exe=steamPath&&path.join(steamPath,'steam.exe');if(!exe||!fs.existsSync(exe))return {success:false,message:'Не удалось определить Steam для найденной игры.'};
-    try{const child=spawn(exe,['-applaunch','570'],{detached:true,stdio:'ignore',windowsHide:true});child.once('error',e=>console.error('Ошибка запуска Steam:',e));child.unref();return {success:true,message:'Команда запуска Dota 2 отправлена Steam.'};}
-    catch(e){console.error('Ошибка запуска Dota 2:',e);return {success:false,message:'Не удалось отправить команду запуска Dota 2 в Steam.'};}
+registerIpcHandler('dota:launch', async (_event, options = {}) => {
+    if (!dotaPath) { const found = await findDotaInstallation(); if (!found.success) return found; }
+    const exe = steamPath && path.join(steamPath, 'steam.exe');
+    if (!exe || !fs.existsSync(exe)) return { success: false, message: 'Не удалось определить Steam для найденной игры.' };
+
+    const config = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+    const displayModes = new Set(['default', 'windowed', 'borderless', 'fullscreen']);
+    const resolutions = new Set(['default', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160']);
+    const refreshRates = new Set(['default', '60', '75', '90', '120', '144', '165', '240']);
+    const renderers = new Set(['dx11', 'vulkan']);
+    const displayMode = config.displayMode ?? 'default';
+    const resolution = config.resolution ?? 'default';
+    const refreshRate = String(config.refreshRate ?? 'default');
+    const renderer = config.renderer ?? 'dx11';
+
+    if (!displayModes.has(displayMode) || !resolutions.has(resolution) ||
+        !refreshRates.has(refreshRate) || !renderers.has(renderer)) {
+        return { success: false, message: 'Некорректные параметры запуска. Проверь настройки лаунчера.' };
+    }
+
+    const args = ['-applaunch', '570'];
+    if (displayMode === 'windowed') args.push('-windowed');
+    if (displayMode === 'borderless') args.push('-windowed', '-noborder');
+    if (displayMode === 'fullscreen') args.push('-fullscreen');
+    if (resolution !== 'default') {
+        const [width, height] = resolution.split('x').map(Number);
+        args.push('-w', String(width), '-h', String(height));
+    }
+    if (refreshRate !== 'default') args.push('-refresh', refreshRate);
+    args.push(renderer === 'vulkan' ? '-vulkan' : '-dx11');
+
+    try {
+        const child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true });
+        child.once('error', error => console.error('Ошибка запуска Steam:', error));
+        child.unref();
+        return { success: true, message: 'Команда запуска Dota 2 отправлена Steam с выбранными параметрами.' };
+    } catch (error) {
+        console.error('Ошибка запуска Dota 2:', error);
+        return { success: false, message: 'Не удалось отправить команду запуска Dota 2 в Steam.' };
+    }
 });
 registerIpcHandler('dota:version',async()=>{if(!dotaPath){const f=await findDotaInstallation();if(!f.success)return f;}const cv=getDotaClientVersion();if(cv===null)return {success:false,message:'Не удалось прочитать ClientVersion из steam.inf.'};return {success:true,clientVersion:cv,buildId:getSteamBuildId(),language:getActiveDotaLanguage()};});
 
