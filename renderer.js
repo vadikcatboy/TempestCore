@@ -1207,7 +1207,7 @@ $('skinInstalledList')?.addEventListener('click', async event => {
 
 // SETTINGS
 const SETTINGS_KEY = 'tempestcore.settings.v1';
-const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, monitorInterval: 2000, showMonitor: true, style: 'normal', theme: 'system' });
+const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorInterval: 2000, showMonitor: true, style: 'normal', theme: 'system' });
 let appSettings = { ...DEFAULT_SETTINGS };
 function readSettings() {
     try {
@@ -1216,6 +1216,7 @@ function readSettings() {
             appSettings = {
                 compact: saved.compact === true,
                 reducedMotion: saved.reducedMotion === true,
+                interactiveEffects: saved.interactiveEffects !== false,
                 monitorInterval: [2000, 5000, 10000].includes(Number(saved.monitorInterval)) ? Number(saved.monitorInterval) : DEFAULT_SETTINGS.monitorInterval,
                 showMonitor: saved.showMonitor !== false,
                 style: ['normal', 'matte', 'glass', 'carbon', 'neon', 'contrast'].includes(saved.style) ? saved.style : DEFAULT_SETTINGS.style,
@@ -1237,6 +1238,7 @@ function saveSettings() {
 function applySettings() {
     document.body.classList.toggle('compact-ui', appSettings.compact);
     document.body.classList.toggle('reduced-motion', appSettings.reducedMotion);
+    document.body.classList.toggle('interactive-effects-off', !appSettings.interactiveEffects || appSettings.reducedMotion);
     document.body.dataset.style = appSettings.style;
     document.body.dataset.theme = appSettings.theme;
     const monitor = document.querySelector('.system-panel');
@@ -1247,6 +1249,7 @@ function applySettings() {
     if (systemUpdateTimer) restartSystemUpdateTimer();
     if ($('settingCompact')) $('settingCompact').checked = appSettings.compact;
     if ($('settingReducedMotion')) $('settingReducedMotion').checked = appSettings.reducedMotion;
+    if ($('settingInteractiveEffects')) $('settingInteractiveEffects').checked = appSettings.interactiveEffects;
     if ($('settingMonitorInterval')) $('settingMonitorInterval').value = String(appSettings.monitorInterval);
     if ($('settingShowMonitor')) $('settingShowMonitor').checked = appSettings.showMonitor;
     if ($('settingStyle')) $('settingStyle').value = appSettings.style;
@@ -1265,6 +1268,7 @@ function bindSetting(id, key, transform = value => value) {
 }
 bindSetting('settingCompact', 'compact', input => input.checked);
 bindSetting('settingReducedMotion', 'reducedMotion', input => input.checked);
+bindSetting('settingInteractiveEffects', 'interactiveEffects', input => input.checked);
 bindSetting('settingMonitorInterval', 'monitorInterval', input => Number(input.value));
 bindSetting('settingShowMonitor', 'showMonitor', input => input.checked);
 bindSetting('settingStyle', 'style', input => input.value);
@@ -1276,6 +1280,43 @@ $('resetSettings')?.addEventListener('click', () => {
     setText('settingsSaveStatus', 'Настройки сброшены к исходным значениям.');
 });
 readSettings();
+
+// Lightweight pointer lighting for actual widget surfaces (never parent bars around buttons).
+const INTERACTIVE_WIDGET_SELECTOR = [
+    '.panel', '.welcome', '.bottom-card', '.game-status', '.stat',
+    '.hero-placeholder', '.optimization-features span', '.package-card',
+    '.statistics-metric', '.statistics-hero-stat', '.statistics-match',
+    '.statistics-match-detail-section', '.skin-card', '.skin-installed-row',
+    '.settings-about-grid > div'
+].join(',');
+let pointerFrame = 0;
+let pendingPointer = null;
+document.addEventListener('pointermove', event => {
+    if (document.body.classList.contains('interactive-effects-off') || event.pointerType === 'touch') return;
+    const target = event.target instanceof Element ? event.target.closest(INTERACTIVE_WIDGET_SELECTOR) : null;
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    pendingPointer = {
+        element: target,
+        x: Math.max(0, Math.min(rect.width, event.clientX - rect.left)),
+        y: Math.max(0, Math.min(rect.height, event.clientY - rect.top))
+    };
+    if (pointerFrame) return;
+    pointerFrame = requestAnimationFrame(() => {
+        pointerFrame = 0;
+        if (!pendingPointer || document.body.classList.contains('interactive-effects-off')) return;
+        pendingPointer.element.style.setProperty('--tc-pointer-x', pendingPointer.x + 'px');
+        pendingPointer.element.style.setProperty('--tc-pointer-y', pendingPointer.y + 'px');
+    });
+});
+document.addEventListener('pointerout', event => {
+    if (!(event.target instanceof Element)) return;
+    const widget = event.target.closest(INTERACTIVE_WIDGET_SELECTOR);
+    if (widget && (!event.relatedTarget || !widget.contains(event.relatedTarget))) {
+        widget.style.removeProperty('--tc-pointer-x');
+        widget.style.removeProperty('--tc-pointer-y');
+    }
+});
 
 // INITIALIZATION
 setDisabled('launchDota', true);
