@@ -28,7 +28,15 @@
             <div class="game-status"><span class="status-dot" id="gameDot"></span><div><strong>DOTA 2</strong><small id="gameStatus">Статус не определён</small></div></div>
         </section>
         <section class="monitor-grid">
-            <article class="panel match-panel"><div class="panel-heading"><h2>Последняя игра</h2><span class="tag">MATCH</span></div><div class="empty-state"><div class="empty-icon">D</div><strong>Нет данных о матчах</strong><p>Здесь появится информация о твоей последней игре.</p></div></article>
+            <article class="panel match-panel">
+                <div class="panel-heading"><h2>Последняя игра</h2><span class="tag">MATCH</span></div>
+                <div class="empty-state" id="dashboardMatchEmpty">
+                    <div class="empty-icon">D</div>
+                    <strong id="dashboardMatchEmptyTitle">Загрузка статистики...</strong>
+                    <p id="dashboardMatchEmptyDescription">Получаем последнюю игру из OpenDota.</p>
+                </div>
+                <div id="dashboardLastMatch" class="dashboard-last-match" hidden></div>
+            </article>
             <article class="panel system-panel">
                 <div class="panel-heading"><h2>Мониторинг системы</h2><span class="tag">LIVE</span></div>
                 <div class="system-stats">
@@ -41,7 +49,23 @@
                 <p class="note" id="monitorStatus">Получение системных данных...</p>
             </article>
         </section>
-        <section class="panel heroes-panel"><div class="panel-heading"><div><h2>Любимые герои</h2><p>Твои три самых часто используемых героя</p></div><span class="tag">TOP 3</span></div><div class="heroes-grid"><div class="hero hero-side"><div class="hero-placeholder">02</div><strong>Второй герой</strong><small>Нет данных</small></div><div class="hero hero-main"><div class="hero-placeholder">01</div><strong>Первый герой</strong><small>Нет данных</small></div><div class="hero hero-side"><div class="hero-placeholder">03</div><strong>Третий герой</strong><small>Нет данных</small></div></div></section>
+        <section class="panel heroes-panel">
+            <div class="panel-heading"><div><h2>Любимые герои</h2><p>Твои три самых часто используемых героя</p></div><span class="tag">TOP 3</span></div>
+            <div class="heroes-grid">
+                <div class="hero hero-side">
+                    <div id="dashboardHero2Portrait" class="dashboard-hero-portrait-wrap"><div class="hero-placeholder">02</div></div>
+                    <strong id="dashboardHero2Name">Второй герой</strong><small id="dashboardHero2Meta">Нет данных</small>
+                </div>
+                <div class="hero hero-main">
+                    <div id="dashboardHero1Portrait" class="dashboard-hero-portrait-wrap"><div class="hero-placeholder">01</div></div>
+                    <strong id="dashboardHero1Name">Первый герой</strong><small id="dashboardHero1Meta">Нет данных</small>
+                </div>
+                <div class="hero hero-side">
+                    <div id="dashboardHero3Portrait" class="dashboard-hero-portrait-wrap"><div class="hero-placeholder">03</div></div>
+                    <strong id="dashboardHero3Name">Третий герой</strong><small id="dashboardHero3Meta">Нет данных</small>
+                </div>
+            </div>
+        </section>
         <section class="bottom-grid">
             <article class="panel bottom-card"><div class="panel-heading"><h2>TempestCore</h2><span class="tag">APP</span></div><strong class="version">v0.2.0</strong><p>История изменений и информация о приложении.</p></article>
             <article class="panel bottom-card"><div class="panel-heading"><h2>Обновление Dota 2</h2><span class="tag">STEAM</span></div><strong class="version" id="dashboardBuild">Не проверено</strong><p>ClientVersion установленной игры.</p></article>
