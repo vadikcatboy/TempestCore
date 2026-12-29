@@ -381,7 +381,8 @@ if (launchDotaButton) launchDotaButton.addEventListener('click', async () => {
         resolution: appSettings.launcherResolution,
         refreshRate: appSettings.launcherRefreshRate,
         renderer: appSettings.launcherRenderer,
-        customArgs: appSettings.launcherCustomArgs
+        customArgs: appSettings.launcherCustomArgs,
+        applyMode: appSettings.launcherApplyMode
     }); setLauncherStatus(result?.message || (result?.success ? 'Запуск отправлен в Steam.' : 'Не удалось запустить игру.'), result?.success === true); }
     catch (error) { console.error('Ошибка запуска Dota 2:', error); setLauncherStatus(`Ошибка запуска: ${errorMessage(error)}`); }
     finally { launchDotaButton.disabled = false; launchDotaButton.textContent = 'Запустить игру'; }
@@ -1280,7 +1281,7 @@ $('skinInstalledList')?.addEventListener('click', async event => {
 
 // SETTINGS
 const SETTINGS_KEY = 'tempestcore.settings.v1';
-const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorEnabled: true, monitorInterval: 2000, style: 'normal', theme: 'system', launcherDisplayMode: 'default', launcherResolution: 'default', launcherRefreshRate: 'default', launcherRenderer: 'dx11', launcherCustomArgs: '', launchProfiles: [], activeLaunchProfile: '' });
+const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorEnabled: true, monitorInterval: 2000, style: 'normal', theme: 'system', launcherDisplayMode: 'default', launcherResolution: 'default', launcherRefreshRate: 'default', launcherRenderer: 'dx11', launcherCustomArgs: '', launcherApplyMode: 'temporary', launchProfiles: [], activeLaunchProfile: '' });
 let appSettings = { ...DEFAULT_SETTINGS, launchProfiles: [] };
 function readSettings() {
     try {
@@ -1299,6 +1300,7 @@ function readSettings() {
                 launcherRefreshRate: ['default', '60', '75', '90', '120', '144', '165', '240'].includes(String(saved.launcherRefreshRate)) ? String(saved.launcherRefreshRate) : DEFAULT_SETTINGS.launcherRefreshRate,
                 launcherRenderer: ['dx11', 'vulkan'].includes(saved.launcherRenderer) ? saved.launcherRenderer : DEFAULT_SETTINGS.launcherRenderer,
                 launcherCustomArgs: typeof saved.launcherCustomArgs === 'string' ? saved.launcherCustomArgs.slice(0, 500) : '',
+                launcherApplyMode: ['temporary', 'steam'].includes(saved.launcherApplyMode) ? saved.launcherApplyMode : DEFAULT_SETTINGS.launcherApplyMode,
                 launchProfiles: Array.isArray(saved.launchProfiles) ? saved.launchProfiles.slice(0, 20).filter(profile =>
                     profile && typeof profile === 'object' && typeof profile.id === 'string' &&
                     typeof profile.name === 'string' && profile.name.trim().length > 0
@@ -1328,6 +1330,13 @@ function saveSettings() {
         setText('settingsSaveStatus', 'Не удалось сохранить настройки в локальном хранилище.');
         console.error('Ошибка сохранения настроек:', error);
     }
+}
+function updateLauncherApplyModeInfo() {
+    const info = $('launcherApplyModeInfo');
+    if (!info) return;
+    info.textContent = appSettings.launcherApplyMode === 'steam'
+        ? 'Постоянный режим: перед записью Steam нужно полностью закрыть. TempestCore обновит параметры Dota 2 в localconfig.vdf и запустит Steam. При возврате во временный режим исходная строка Steam будет восстановлена.'
+        : 'Временный режим: параметры действуют только при запуске через TempestCore. Настройки Steam не меняются.';
 }
 function applySettings() {
     document.body.classList.toggle('compact-ui', appSettings.compact);
@@ -1378,6 +1387,8 @@ function applySettings() {
     if ($('launcherRefreshRate')) $('launcherRefreshRate').value = appSettings.launcherRefreshRate;
     if ($('launcherRenderer')) $('launcherRenderer').value = appSettings.launcherRenderer;
     if ($('launcherCustomArgs')) $('launcherCustomArgs').value = appSettings.launcherCustomArgs;
+    if ($('launcherApplyMode')) $('launcherApplyMode').value = appSettings.launcherApplyMode;
+    updateLauncherApplyModeInfo();
 }
 function loadSettings() {
     applySettings();
@@ -1400,6 +1411,7 @@ bindSetting('settingTheme', 'theme', input => input.value);
 function bindLauncherSetting(id, key) {
     $(id)?.addEventListener('change', event => {
         appSettings[key] = event.target.value;
+        if (key === 'launcherApplyMode') updateLauncherApplyModeInfo();
         saveSettings();
         setText('launcherSettingsStatus', 'Настройки сохранены. Они будут применены при следующем запуске Dota 2.');
     });
@@ -1408,6 +1420,7 @@ bindLauncherSetting('launcherDisplayMode', 'launcherDisplayMode');
 bindLauncherSetting('launcherResolution', 'launcherResolution');
 bindLauncherSetting('launcherRefreshRate', 'launcherRefreshRate');
 bindLauncherSetting('launcherRenderer', 'launcherRenderer');
+bindLauncherSetting('launcherApplyMode', 'launcherApplyMode');
 $('launcherCustomArgs')?.addEventListener('change', event => {
     appSettings.launcherCustomArgs = event.target.value.slice(0, 500);
     saveSettings();
@@ -1419,7 +1432,8 @@ function currentLaunchConfig() {
         resolution: appSettings.launcherResolution,
         refreshRate: appSettings.launcherRefreshRate,
         renderer: appSettings.launcherRenderer,
-        customArgs: appSettings.launcherCustomArgs
+        customArgs: appSettings.launcherCustomArgs,
+        applyMode: appSettings.launcherApplyMode
     };
 }
 function applyLaunchConfig(profile) {
