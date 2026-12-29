@@ -23,6 +23,7 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
         link.classList.add('active');
         if (pageName === 'optimizer') loadCatalog();
         if (pageName === 'statistics') loadStatistics();
+        if (pageName === 'skins') loadSkinStudio();
     });
 }
 
@@ -846,6 +847,280 @@ $('statisticsMatches')?.addEventListener('click', event => {
     const button = event.target instanceof Element ? event.target.closest('[data-match-toggle]') : null;
     const row = button?.closest('.statistics-match');
     if (button && row) toggleStatisticsMatch(row, button);
+});
+
+
+/* SKIN STUDIO — D2PFX */
+let skinCatalogData = null;
+let skinInstalledData = [];
+let skinCatalogLoading = false;
+let skinPage = 1;
+const SKIN_PAGE_SIZE = 24;
+
+function setSkinStatus(message, isError = false) {
+    const element = $('skinStatus');
+    if (!element) return;
+    element.textContent = message;
+    element.classList.toggle('error', Boolean(isError));
+}
+function skinElement(tag, className, value) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (value !== undefined && value !== null) element.textContent = String(value);
+    return element;
+}
+function renderSkinCategories() {
+    const select = $('skinCategory');
+    if (!select || !skinCatalogData) return;
+    const selected = select.value || 'all';
+    select.replaceChildren();
+    select.appendChild(new Option('Все категории', 'all'));
+    for (const category of skinCatalogData.categories || []) {
+        select.appendChild(new Option(category.name + ' (' + category.count + ')', category.id));
+    }
+    select.value = [...select.options].some(option => option.value === selected) ? selected : 'all';
+}
+function getFilteredSkinMods() {
+    if (!skinCatalogData || !Array.isArray(skinCatalogData.mods)) return [];
+    const query = String($('skinSearch')?.value || '').trim().toLocaleLowerCase('ru-RU');
+    const category = $('skinCategory')?.value || 'all';
+    const sort = $('skinSort')?.value || 'popular';
+    const installedIds = new Set(skinInstalledData.map(item => item.id));
+    const list = skinCatalogData.mods.filter(mod => {
+        if (category !== 'all' && mod.category !== category) return false;
+        if (!query) return true;
+        return [mod.name, mod.author, mod.categoryName, mod.groupName].some(value =>
+            String(value || '').toLocaleLowerCase('ru-RU').includes(query)
+        );
+    });
+    list.sort((a, b) => {
+        if (sort === 'newest' && Number(a.date) !== Number(b.date)) return Number(b.date || 0) - Number(a.date || 0);
+        const installedDifference = Number(installedIds.has(a.id)) - Number(installedIds.has(b.id));
+        if (installedDifference) return installedDifference;
+        return a.name.localeCompare(b.name, 'ru');
+    });
+    return list;
+}
+function renderSkinInstalled() {
+    const container = $('skinInstalledList');
+    if (!container) return;
+    container.replaceChildren();
+    if (!skinInstalledData.length) {
+        container.appendChild(skinElement('p', 'skin-empty-text', 'Пока нет установленных модификаций Skin Studio.'));
+        return;
+    }
+    for (const mod of skinInstalledData) {
+        const row = skinElement('article', 'skin-installed-row');
+        const info = skinElement('div', 'skin-installed-info');
+        info.append(
+            skinElement('strong', '', mod.name),
+            skinElement('span', '', [mod.categoryName, mod.author ? 'Автор: ' + mod.author : '', 'Слот pak' + mod.slot].filter(Boolean).join(' · '))
+        );
+        const remove = skinElement('button', 'secondary-button skin-remove-button', 'Удалить');
+        remove.type = 'button';
+        remove.dataset.skinRemove = mod.id;
+        row.append(info, remove);
+        container.appendChild(row);
+    }
+}
+function createSkinCard(mod) {
+    const installed = skinInstalledData.find(item => item.id === mod.id);
+    const card = skinElement('article', 'skin-card');
+    card.dataset.modId = mod.id;
+
+    const media = skinElement('div', 'skin-card-media');
+    if (mod.preview) {
+        const image = document.createElement('img');
+        image.src = mod.preview;
+        image.alt = mod.name;
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.referrerPolicy = 'no-referrer';
+        image.addEventListener('error', () => {
+            const fallback = skinElement('div', 'skin-preview-fallback', 'D2');
+            image.replaceWith(fallback);
+        }, { once: true });
+        media.appendChild(image);
+    } else {
+        media.appendChild(skinElement('div', 'skin-preview-fallback', 'D2'));
+    }
+    media.appendChild(skinElement('span', 'skin-card-category', mod.categoryName || 'Модификация'));
+    card.appendChild(media);
+
+    const body = skinElement('div', 'skin-card-body');
+    const title = skinElement('h3', 'skin-card-title', mod.name);
+    body.appendChild(title);
+    const details = [mod.author ? 'Автор: ' + mod.author : 'Автор не указан', mod.groupName || ''].filter(Boolean).join(' · ');
+    body.appendChild(skinElement('p', 'skin-card-meta', details));
+
+    const variants = Array.isArray(mod.variants) ? mod.variants : [];
+    let styleSelect = null;
+    if (variants.length > 1) {
+        styleSelect = document.createElement('select');
+        styleSelect.className = 'skin-style-select';
+        styleSelect.setAttribute('aria-label', 'Вариант модификации');
+        styleSelect.dataset.skinStyle = 'true';
+        variants.forEach((variant, index) => {
+            styleSelect.appendChild(new Option(variant.label || ('Вариант ' + (index + 1)), String(index)));
+        });
+        body.appendChild(styleSelect);
+    } else if (variants[0]?.label) {
+        body.appendChild(skinElement('p', 'skin-card-style', variants[0].label));
+    }
+
+    const actions = skinElement('div', 'skin-card-actions');
+    const download = skinElement('button', 'secondary-button', 'Скачать');
+    download.type = 'button';
+    download.dataset.skinAction = 'download';
+    download.disabled = false;
+    const install = skinElement('button', 'primary-button', installed ? 'Установлен · pak' + installed.slot : 'Установить');
+    install.type = 'button';
+    install.dataset.skinAction = 'install';
+    install.disabled = Boolean(installed);
+    actions.append(download, install);
+    body.appendChild(actions);
+    if (mod.tags?.effects || mod.tags?.icons) {
+        const tags = skinElement('div', 'skin-card-tags');
+        if (mod.tags.effects) tags.appendChild(skinElement('span', '', 'Эффекты'));
+        if (mod.tags.icons) tags.appendChild(skinElement('span', '', 'Иконки'));
+        body.appendChild(tags);
+    }
+    card.appendChild(body);
+    return card;
+}
+function renderSkinGrid() {
+    const grid = $('skinGrid');
+    if (!grid) return;
+    grid.replaceChildren();
+    if (!skinCatalogData) {
+        grid.appendChild(skinElement('div', 'skin-empty panel', 'Каталог пока недоступен.'));
+        return;
+    }
+    const filtered = getFilteredSkinMods();
+    const pageCount = Math.max(1, Math.ceil(filtered.length / SKIN_PAGE_SIZE));
+    skinPage = Math.max(1, Math.min(skinPage, pageCount));
+    const start = (skinPage - 1) * SKIN_PAGE_SIZE;
+    const visible = filtered.slice(start, start + SKIN_PAGE_SIZE);
+    setText('skinResultCount', 'Найдено модификаций: ' + filtered.length.toLocaleString('ru-RU'));
+    setText('skinPageLabel', 'Страница ' + skinPage + ' из ' + pageCount);
+    setDisabled('skinPrevPage', skinPage <= 1);
+    setDisabled('skinNextPage', skinPage >= pageCount);
+    if (!visible.length) {
+        const empty = skinElement('div', 'skin-empty panel');
+        empty.append(
+            skinElement('strong', '', 'Ничего не найдено'),
+            skinElement('p', '', 'Измени поисковый запрос или выбери другую категорию.')
+        );
+        grid.appendChild(empty);
+        return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const mod of visible) fragment.appendChild(createSkinCard(mod));
+    grid.appendChild(fragment);
+}
+async function refreshSkinInstalled() {
+    const result = await window.tempest.getInstalledSkinMods();
+    if (result?.success && Array.isArray(result.mods)) {
+        skinInstalledData = result.mods;
+        renderSkinInstalled();
+    } else {
+        setSkinStatus(result?.message || 'Не удалось прочитать список установленных модов.', true);
+    }
+}
+async function loadSkinStudio(force = false) {
+    if (skinCatalogLoading) return;
+    skinCatalogLoading = true;
+    setSkinStatus(force ? 'Обновляем каталог D2PFX...' : 'Загружаем каталог D2PFX...');
+    try {
+        const result = await window.tempest.getSkinCatalog(force);
+        if (!result?.success) throw new Error(result?.message || 'Не удалось загрузить каталог D2PFX.');
+        skinCatalogData = result;
+        renderSkinCategories();
+        await refreshSkinInstalled();
+        skinPage = 1;
+        renderSkinGrid();
+        setSkinStatus('Каталог загружен: ' + Number(result.count || 0).toLocaleString('ru-RU') + ' модификаций. Превью и архивы открываются из источников D2PFX.');
+    } catch (error) {
+        console.error('Ошибка Skin Studio:', error);
+        setSkinStatus(errorMessage(error, 'Не удалось загрузить каталог D2PFX.'), true);
+        if (!skinCatalogData) {
+            const grid = $('skinGrid');
+            if (grid) {
+                grid.replaceChildren();
+                const empty = skinElement('div', 'skin-empty panel');
+                empty.append(
+                    skinElement('strong', '', 'Каталог недоступен'),
+                    skinElement('p', '', 'Проверь подключение к интернету и попробуй обновить каталог.')
+                );
+                grid.appendChild(empty);
+            }
+        }
+    } finally {
+        skinCatalogLoading = false;
+    }
+}
+async function runSkinCardAction(button, action) {
+    const card = button.closest('.skin-card');
+    const modId = card?.dataset.modId;
+    if (!modId) return;
+    const styleSelect = card.querySelector('[data-skin-style]');
+    const styleIndex = Number(styleSelect?.value || 0);
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = action === 'install' ? 'Установка...' : 'Скачивание...';
+    setSkinStatus(action === 'install' ? 'Проверяем архив и устанавливаем мод...' : 'Скачиваем и проверяем архив...');
+    try {
+        const result = action === 'install'
+            ? await window.tempest.installSkinMod(modId, styleIndex)
+            : await window.tempest.downloadSkinMod(modId, styleIndex);
+        setSkinStatus(result?.message || (result?.success ? 'Готово.' : 'Операция не выполнена.'), !result?.success);
+        if (result?.success && action === 'install') {
+            await refreshSkinInstalled();
+            renderSkinGrid();
+        }
+    } catch (error) {
+        setSkinStatus(errorMessage(error, 'Операция Skin Studio не удалась.'), true);
+    } finally {
+        if (button.isConnected) {
+            button.disabled = action === 'install' && skinInstalledData.some(item => item.id === modId);
+            button.textContent = button.disabled ? 'Установлен' : originalText;
+        }
+    }
+}
+$('refreshSkinCatalog')?.addEventListener('click', () => loadSkinStudio(true));
+$('openSkinDownloads')?.addEventListener('click', async () => {
+    try {
+        const result = await window.tempest.openSkinDownloads();
+        if (!result?.success) setSkinStatus(result?.message || 'Не удалось открыть папку загрузок.', true);
+    } catch (error) { setSkinStatus(errorMessage(error, 'Не удалось открыть папку загрузок.'), true); }
+});
+$('skinSearch')?.addEventListener('input', () => { skinPage = 1; renderSkinGrid(); });
+$('skinCategory')?.addEventListener('change', () => { skinPage = 1; renderSkinGrid(); });
+$('skinSort')?.addEventListener('change', () => { skinPage = 1; renderSkinGrid(); });
+$('skinPrevPage')?.addEventListener('click', () => { skinPage = Math.max(1, skinPage - 1); renderSkinGrid(); });
+$('skinNextPage')?.addEventListener('click', () => { skinPage++; renderSkinGrid(); });
+$('skinGrid')?.addEventListener('click', event => {
+    const button = event.target instanceof Element ? event.target.closest('[data-skin-action]') : null;
+    if (button) runSkinCardAction(button, button.dataset.skinAction);
+});
+$('skinInstalledList')?.addEventListener('click', async event => {
+    const button = event.target instanceof Element ? event.target.closest('[data-skin-remove]') : null;
+    if (!button) return;
+    const modId = button.dataset.skinRemove;
+    button.disabled = true;
+    button.textContent = 'Удаление...';
+    try {
+        const result = await window.tempest.removeSkinMod(modId);
+        setSkinStatus(result?.message || (result?.success ? 'Мод удалён.' : 'Не удалось удалить мод.'), !result?.success);
+        if (result?.success) {
+            await refreshSkinInstalled();
+            renderSkinGrid();
+        }
+    } catch (error) {
+        setSkinStatus(errorMessage(error, 'Не удалось удалить мод.'), true);
+    } finally {
+        if (button.isConnected) { button.disabled = false; button.textContent = 'Удалить'; }
+    }
 });
 
 // INITIALIZATION
