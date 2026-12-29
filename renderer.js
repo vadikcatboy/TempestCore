@@ -937,8 +937,15 @@ function createSkinCard(mod) {
         image.decoding = 'async';
         image.referrerPolicy = 'no-referrer';
         image.addEventListener('error', () => {
-            const fallback = skinElement('div', 'skin-preview-fallback', 'D2');
-            image.replaceWith(fallback);
+            if (mod.previewFallback && image.dataset.fallbackUsed !== '1') {
+                image.dataset.fallbackUsed = '1';
+                image.src = mod.previewFallback;
+                image.addEventListener('error', () => {
+                    image.replaceWith(skinElement('div', 'skin-preview-fallback', 'D2'));
+                }, { once: true });
+                return;
+            }
+            image.replaceWith(skinElement('div', 'skin-preview-fallback', 'D2'));
         }, { once: true });
         media.appendChild(image);
     } else {
