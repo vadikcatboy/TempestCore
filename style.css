@@ -103,14 +103,17 @@ footer span { color: #aaaac4; }
 .launcher-subpage .system-panel { min-height: 225px; padding: 22px; }
 .launcher-subpage .system-stats { margin-top: 27px; }
 .launcher-content { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 35px 15px; }
-.launcher-icon { width: 75px; height: 75px; display: grid; place-items: center; background: linear-gradient(145deg, #39394a, #24242d); border: 1px solid #656581; border-radius: 17px; font-size: 34px; font-weight: bold; margin-bottom: 15px; }
+.launcher-icon { width: 88px; height: 88px; display: block; object-fit: cover; border: 1px solid rgba(255,255,255,.16); border-radius: 18px; box-shadow: 0 12px 30px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.12); margin-bottom: 15px; }
 .launcher-content h2 { font-size: 23px; }
 .launcher-content > p { color: #9999aa; margin-top: 8px; font-size: 13px; }
 .game-path { width: 100%; max-width: 650px; margin-top: 25px; padding: 15px; background: #19191f; border: 1px solid #393943; border-radius: 8px; text-align: left; }
 .game-path span, .game-path p { display: block; }
 .game-path span { color: #888899; font-size: 11px; margin-bottom: 8px; }
 .game-path p { color: #d1d1df; font-size: 12px; overflow-wrap: anywhere; }
-.launcher-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 22px; }
+.launcher-buttons { width: min(100%, 420px); display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-top: 24px; }
+.launcher-play-button { width: 100%; min-height: 54px; font-size: 15px !important; font-weight: 800; letter-spacing: .12em; border-radius: 10px !important; }
+.launcher-secondary-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.launcher-secondary-actions button { flex: 1 1 160px; }
 button { font: inherit; }
 .launcher-buttons button, .primary-button, .secondary-button { padding: 12px 20px; background: #30303b; color: #eeeeF5; border: 1px solid #505064; border-radius: 7px; cursor: pointer; transition: background 0.2s, border-color 0.2s, opacity 0.2s; font-size: 13px; }
 .launcher-buttons button:hover:not(:disabled), .secondary-button:hover:not(:disabled) { background: #414154; border-color: #8585a5; }
