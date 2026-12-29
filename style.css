@@ -1132,9 +1132,19 @@ body[data-theme] .statistics-match-detail-empty,
 body[data-theme] .statistics-match-detail-meta,
 body[data-theme] .statistics-empty,
 body[data-theme] .empty-state p { color: var(--tc-muted); }
-body[data-theme] .dashboard-match-result.win { color: #286b42; background: #e4f3e9; border-color: #b9ddc5; }
-body[data-theme] .dashboard-match-result.loss { color: #963c46; background: #f8e8ea; border-color: #e8c1c6; }
-body[data-theme] .dashboard-match-result.unknown { color: var(--tc-muted); background: var(--tc-raised); border-color: var(--tc-border); }
+/* Dashboard match outcome is integrated into the title row instead of a bright badge. */
+body[data-theme] .dashboard-match-result {
+  padding: 0 2px;
+  background: transparent;
+  border-color: transparent;
+  font-size: 11px;
+}
+body[data-theme] .dashboard-match-result.win { color: #91c9a0; }
+body[data-theme] .dashboard-match-result.loss { color: #e49aa2; }
+body[data-theme] .dashboard-match-result.unknown { color: var(--tc-muted); }
+body[data-theme="light"] .dashboard-match-result.win { color: #286b42; }
+body[data-theme="light"] .dashboard-match-result.loss { color: #963c46; }
+body[data-theme="light"] .dashboard-match-result.unknown { color: #555b6c; }
 
 
 /* TEMPestCore visual profiles — layered after palette tokens so styles and themes compose. */
