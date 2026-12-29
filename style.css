@@ -52,8 +52,11 @@ nav a.active { border-bottom: 2px solid #a6a6d8; padding-bottom: 6px; }
 footer { margin-top: auto; padding: 10px 5px 2px; color: #696977; text-align: center; font-size: 10px; letter-spacing: 1.5px; }
 footer span { color: #aaaac4; }
 .app { position: relative; }
+.page-stage { position: relative; flex: 1 0 auto; min-width: 0; }
 .page { display: none; flex-direction: column; gap: 14px; }
 .page.active-page { display: flex; }
+.page-stage.is-transitioning { overflow: hidden; }
+.page-stage.is-transitioning .page { position: absolute; top: 0; left: 0; width: 100%; }
 .launcher-panel { min-height: 390px; }
 .launcher-content { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 35px 15px; }
 .launcher-icon { width: 75px; height: 75px; display: grid; place-items: center; background: linear-gradient(145deg, #39394a, #24242d); border: 1px solid #656581; border-radius: 17px; font-size: 34px; font-weight: bold; margin-bottom: 15px; }
