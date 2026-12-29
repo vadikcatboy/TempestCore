@@ -90,10 +90,16 @@ function safeFileName(value) {
 }
 function makePreviewUrl(category, preview) {
     if (typeof category !== 'string' || !/^[a-z0-9-]{1,60}$/i.test(category) ||
-        typeof preview !== 'string' || preview.length > 240 || !/\.(?:webp|png|jpe?g|gif|mp4)$/i.test(preview)) return null;
+        typeof preview !== 'string' || preview.length > 240 || !/\.(?:webp|png|jpe?g|gif)$/i.test(preview)) return null;
     const parts = preview.replace(/\\/g, '/').split('/');
     if (parts.some(part => !part || part === '.' || part === '..' || /[\x00-\x1f]/.test(part))) return null;
     return PREVIEW_BASE + '/' + encodeURIComponent(category) + '/' + parts.map(encodeURIComponent).join('/');
+}
+function makePreviewFallbackUrl(category, preview) {
+    const primary = makePreviewUrl(category, preview);
+    return primary
+        ? 'https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/mirror/assets/previews' + primary.slice(PREVIEW_BASE.length)
+        : null;
 }
 function buildCategoryName(id) {
     if (CATEGORY_NAMES[id]) return CATEGORY_NAMES[id];
@@ -151,6 +157,7 @@ function flattenCatalog(modsJson, manifestJson) {
                 label: typeof style.label === 'string' ? style.label.slice(0, 80) : '',
                 fileName,
                 preview: makePreviewUrl(categoryId, typeof style.preview === 'string' ? style.preview : mod.preview),
+                previewFallback: makePreviewFallbackUrl(categoryId, typeof style.preview === 'string' ? style.preview : mod.preview),
                 release: releaseFile
             });
         }
@@ -166,6 +173,7 @@ function flattenCatalog(modsJson, manifestJson) {
             groupName: groupName || '',
             author: safeAuthor(mod),
             preview: makePreviewUrl(categoryId, typeof mod.preview === 'string' ? mod.preview : ''),
+            previewFallback: makePreviewFallbackUrl(categoryId, typeof mod.preview === 'string' ? mod.preview : ''),
             variants,
             tags: isPlainObject(mod.tags) ? {
                 effects: mod.tags.effects === true,
