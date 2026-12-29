@@ -12,26 +12,62 @@ function errorMessage(error, fallback = 'Произошла ошибка.') { re
 
 // NAVIGATION
 const navigationPages = [...document.querySelectorAll('.page')];
+let pageTransitionRunning = false;
+
 for (const link of document.querySelectorAll('nav a[data-page]')) {
     link.addEventListener('click', event => {
         event.preventDefault();
         const pageName = link.dataset.page;
         const target = $(pageName);
-        if (!target) return;
+        if (!target || pageTransitionRunning) return;
 
         const current = document.querySelector('.page.active-page');
         if (current === target) return;
 
         const currentIndex = navigationPages.indexOf(current);
         const targetIndex = navigationPages.indexOf(target);
-        const direction = targetIndex >= currentIndex ? 'forward' : 'backward';
+        const direction = targetIndex >= currentIndex ? 1 : -1;
+        const duration = 480;
+        const distance = Math.max(70, Math.min(150, window.innerWidth * 0.12));
+        const app = document.querySelector('.app');
 
-        navigationPages.forEach(page => page.classList.remove('active-page', 'page-transition-forward', 'page-transition-backward'));
+        pageTransitionRunning = true;
+
+        // Keep the outgoing screen visible while the incoming screen takes its place.
+        const appRect = app.getBoundingClientRect();
+        const currentRect = current.getBoundingClientRect();
+        current.style.position = 'absolute';
+        current.style.top = `${currentRect.top - appRect.top}px`;
+        current.style.left = `${currentRect.left - appRect.left}px`;
+        current.style.width = `${currentRect.width}px`;
+        current.style.zIndex = '2';
+        current.style.pointerEvents = 'none';
+
         target.classList.add('active-page');
-        target.classList.add(direction === 'forward' ? 'page-transition-forward' : 'page-transition-backward');
+        target.style.position = 'relative';
+        target.style.zIndex = '1';
+
+        const easing = 'cubic-bezier(.65, 0, .35, 1)';
+        const outgoing = current.animate(
+            [{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-direction * distance}px)`, opacity: 0.72 }],
+            { duration, easing, fill: 'both' }
+        );
+        const incoming = target.animate(
+            [{ transform: `translateX(${direction * distance}px)`, opacity: 0.72 }, { transform: 'translateX(0)', opacity: 1 }],
+            { duration, easing, fill: 'both' }
+        );
 
         document.querySelectorAll('nav a').forEach(item => item.classList.remove('active'));
         link.classList.add('active');
+
+        Promise.all([outgoing.finished, incoming.finished]).catch(() => {}).finally(() => {
+            current.classList.remove('active-page');
+            current.style.cssText = '';
+            target.style.cssText = '';
+            outgoing.cancel();
+            incoming.cancel();
+            pageTransitionRunning = false;
+        });
 
         if (pageName === 'optimizer') loadCatalog();
         if (pageName === 'statistics') loadStatistics();
