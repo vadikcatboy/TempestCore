@@ -2162,6 +2162,10 @@ body[data-style="glass"] .system-panel .stat.tc-pointer-widget:hover {
   padding: 8px 0 8px 8px;
 }
 .window-control {
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+  position: relative;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: 38px;
