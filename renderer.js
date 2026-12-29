@@ -12,6 +12,7 @@ function errorMessage(error, fallback = 'Произошла ошибка.') { re
 
 // NAVIGATION
 const navigationPages = [...document.querySelectorAll('.page')];
+const pageStage = document.querySelector('.page-stage');
 let pageTransitionRunning = false;
 
 for (const link of document.querySelectorAll('nav a[data-page]')) {
@@ -22,54 +23,59 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
         if (!target || pageTransitionRunning) return;
 
         const current = document.querySelector('.page.active-page');
-        if (!current || current === target) return;
+        if (!current || current === target || !pageStage) return;
 
         const currentIndex = navigationPages.indexOf(current);
         const targetIndex = navigationPages.indexOf(target);
         const direction = targetIndex >= currentIndex ? 1 : -1;
-        const duration = 360;
-        const pageWidth = current.getBoundingClientRect().width;
-        const outgoingDistance = Math.ceil(pageWidth + 32);
-        // Keep the incoming page close to the viewport edge instead of starting a full page-width away.
-        const incomingDistance = Math.max(80, Math.round(pageWidth * 0.24));
+        const duration = 420;
         const easing = 'cubic-bezier(.65, 0, .35, 1)';
-        // Only the in-app accessibility setting disables page transitions.
-        // OS-level reduced-motion preferences must not silently disable the requested UI animation.
         const reduceMotion = document.body.classList.contains('reduced-motion');
 
         pageTransitionRunning = true;
-
         document.querySelectorAll('nav a').forEach(item => item.classList.remove('active'));
         link.classList.add('active');
 
         try {
-            if (!reduceMotion) {
-                // First move the current page completely out. The next page remains display:none.
+            if (reduceMotion) {
+                current.classList.remove('active-page');
+                target.classList.add('active-page');
+            } else {
+                // Put both pages into the same clipped stage. They remain fully opaque
+                // and move together like adjacent panels in a horizontal carousel.
+                target.classList.add('active-page');
+                pageStage.classList.add('is-transitioning');
+                pageStage.style.height = `${Math.max(current.scrollHeight, target.scrollHeight)}px`;
+
+                const pageWidth = pageStage.clientWidth;
                 const outgoing = current.animate(
-                    [{ transform: 'translateX(0)' }, { transform: `translateX(${-direction * outgoingDistance}px)` }],
-                    { duration, easing, fill: 'forwards' }
-                );
-                await outgoing.finished;
-                outgoing.cancel();
-            }
-
-            // Swap pages only after the outgoing page has left the viewport.
-            current.classList.remove('active-page');
-            target.classList.add('active-page');
-
-            if (!reduceMotion) {
-                // The incoming page starts off-screen and moves into the now-empty content area.
-                const incoming = target.animate(
-                    [{ transform: `translateX(${direction * incomingDistance}px)` }, { transform: 'translateX(0)' }],
+                    [
+                        { transform: 'translateX(0)' },
+                        { transform: `translateX(${-direction * pageWidth}px)` }
+                    ],
                     { duration, easing, fill: 'both' }
                 );
-                await incoming.finished;
+                const incoming = target.animate(
+                    [
+                        { transform: `translateX(${direction * pageWidth}px)` },
+                        { transform: 'translateX(0)' }
+                    ],
+                    { duration, easing, fill: 'both' }
+                );
+
+                await Promise.all([outgoing.finished, incoming.finished]);
+                outgoing.cancel();
                 incoming.cancel();
+                current.classList.remove('active-page');
+                pageStage.classList.remove('is-transitioning');
+                pageStage.style.height = '';
             }
         } catch (error) {
-            // If an animation is interrupted, always leave exactly one page visible.
             current.classList.remove('active-page');
             target.classList.add('active-page');
+            pageStage.classList.remove('is-transitioning');
+            pageStage.style.height = '';
+            console.error('Ошибка перехода между страницами:', error);
         } finally {
             current.style.transform = '';
             target.style.transform = '';
