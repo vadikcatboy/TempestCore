@@ -1678,7 +1678,7 @@ function buildDotaGameLaunchArgs(config) {
             const language = tokens[i + 1].toLowerCase();
             if (allowedLanguages.has(language) && !seen.has(token)) { seen.add(token); args.push(token, language); i++; continue; }
         }
-        if (token === '+fps_max' && i + 1 < tokens.length && /^\\d{1,4}$/.test(tokens[i + 1])) {
+        if (token === '+fps_max' && i + 1 < tokens.length && /^\d{1,4}$/.test(tokens[i + 1])) {
             const limit = Number(tokens[i + 1]);
             if (limit <= 1000 && !seen.has(token)) { seen.add(token); args.push(token, String(limit)); i++; continue; }
         }
@@ -1913,8 +1913,3 @@ if(gotSingleInstanceLock){
         } catch (error) {
             console.error('Skin Studio временно отключена из-за ошибки инициализации:', error);
         }
-        createWindow();
-    }).catch(error => { console.error('Ошибка инициализации TempestCore:', error); app.quit(); });
-    app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
-    app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
-}
