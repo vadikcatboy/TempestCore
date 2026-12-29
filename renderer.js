@@ -1331,14 +1331,6 @@ document.addEventListener('input', event => {
     if (event.target instanceof HTMLInputElement && event.target.type === 'range') updateRangeProgress(event.target);
 });
 
-document.addEventListener('pointerout', event => {
-    if (!(event.target instanceof Element)) return;
-    const widget = event.target.closest(INTERACTIVE_WIDGET_SELECTOR);
-    // Keep the last pointer coordinates: CSS fades the light at its current
-    // position on :hover exit. Removing these variables resets it to the center.
-    // The next pointermove updates the coordinates when the widget is entered again.
-});
-
 // INITIALIZATION
 setDisabled('launchDota', true);
 loadDashboardStatistics();
