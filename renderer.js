@@ -28,7 +28,7 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
         const targetIndex = navigationPages.indexOf(target);
         const direction = targetIndex >= currentIndex ? 1 : -1;
         const duration = 360;
-        const distance = Math.max(70, Math.min(150, window.innerWidth * 0.12));
+        const distance = Math.ceil(current.getBoundingClientRect().width + 32);
         const easing = 'cubic-bezier(.65, 0, .35, 1)';
         const reduceMotion = document.body.classList.contains('reduced-motion')
             || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
