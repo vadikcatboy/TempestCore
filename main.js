@@ -1655,20 +1655,24 @@ if(gotSingleInstanceLock){
         if (!discovery.success) console.warn('Dota 2 не обнаружена до recovery:', discovery.message);
         try { await recoverTransactions(); }
         catch (error) { console.error('Recovery отложен из-за ошибки:', error); }
-        const skinStudio = createSkinStudio({
-            fs, path, crypto, zlib, userData: USER_DATA,
-            registerIpcHandler, fetchWithRedirects, readResponseLimited,
-            activePackageOperations,
-            getDotaPath: () => dotaPath,
-            findDotaInstallation,
-            getActiveDotaLanguage,
-            resolveInstallDirectory,
-            assertDotaCanBeModified,
-            assertSafeInstallDirectory,
-            openPath: target => shell.openPath(target)
-        });
-        try { await skinStudio.recover(); }
-        catch (error) { console.error('Восстановление Skin Studio отложено:', error); }
+        try {
+            const skinStudio = createSkinStudio({
+                fs, path, crypto, zlib, userData: USER_DATA,
+                registerIpcHandler, fetchWithRedirects, readResponseLimited,
+                activePackageOperations,
+                getDotaPath: () => dotaPath,
+                findDotaInstallation,
+                getActiveDotaLanguage,
+                resolveInstallDirectory,
+                assertDotaCanBeModified,
+                assertSafeInstallDirectory,
+                openPath: target => shell.openPath(target)
+            });
+            try { await skinStudio.recover(); }
+            catch (error) { console.error('Восстановление Skin Studio отложено:', error); }
+        } catch (error) {
+            console.error('Skin Studio временно отключена из-за ошибки инициализации:', error);
+        }
         createWindow();
     }).catch(error => { console.error('Ошибка инициализации TempestCore:', error); app.quit(); });
     app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
