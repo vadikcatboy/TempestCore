@@ -574,7 +574,7 @@ function createSkinStudio(deps) {
         const extracted = candidates.map(entry => {
             const baseName = entry.name.split('/').pop();
             const data = extractZipEntry(archiveBuffer, entry);
-            if (data.length < 12) throw new Error('VPK-файл слишком мал или повреждён: ' + baseName);
+            if (data.length < 1) throw new Error('VPK-файл пустой: ' + baseName);
             return { baseName, data };
         });
         const directoryEntries = extracted.filter(file => /_dir\.vpk$/i.test(file.baseName));
