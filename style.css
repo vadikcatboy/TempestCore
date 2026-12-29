@@ -53,8 +53,8 @@ footer { margin-top: auto; padding: 10px 5px 2px; color: #696977; text-align: ce
 footer span { color: #aaaac4; }
 .page { display: none; flex-direction: column; gap: 14px; }
 .page.active-page { display: flex; }
-.page-transition-forward { animation: page-swipe-forward 420ms cubic-bezier(.16, 1, .3, 1) both; }
-.page-transition-backward { animation: page-swipe-backward 420ms cubic-bezier(.16, 1, .3, 1) both; }
+.page-transition-forward { animation: page-swipe-forward 480ms cubic-bezier(.65, 0, .35, 1) both; }
+.page-transition-backward { animation: page-swipe-backward 480ms cubic-bezier(.65, 0, .35, 1) both; }
 @keyframes page-swipe-forward {
     from { transform: translateX(28px); }
     to { transform: translateX(0); }
