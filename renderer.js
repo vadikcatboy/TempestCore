@@ -1106,3 +1106,24 @@ document.addEventListener('input', event => {
 // INITIALIZATION
 setDisabled('launchDota', true);
 findDota();
+
+// Frameless window controls.
+$('windowMinimize')?.addEventListener('click', () => {
+    window.tempest.minimizeWindow().catch(error => console.error('Не удалось свернуть окно:', error));
+});
+$('windowClose')?.addEventListener('click', () => {
+    window.tempest.closeWindow().catch(error => console.error('Не удалось закрыть окно:', error));
+});
+$('windowFullscreen')?.addEventListener('click', async () => {
+    try {
+        const isFullscreen = await window.tempest.toggleFullscreen();
+        const button = $('windowFullscreen');
+        if (button) {
+            button.classList.toggle('is-active', isFullscreen);
+            button.setAttribute('aria-label', isFullscreen ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим');
+            button.title = isFullscreen ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим';
+        }
+    } catch (error) {
+        console.error('Не удалось переключить полноэкранный режим:', error);
+    }
+});
