@@ -1295,6 +1295,7 @@ document.addEventListener('pointermove', event => {
     if (document.body.classList.contains('interactive-effects-off') || event.pointerType === 'touch') return;
     const target = event.target instanceof Element ? event.target.closest(INTERACTIVE_WIDGET_SELECTOR) : null;
     if (!target) return;
+    target.classList.add('tc-pointer-widget');
     const rect = target.getBoundingClientRect();
     pendingPointer = {
         element: target,
@@ -1309,6 +1310,19 @@ document.addEventListener('pointermove', event => {
         pendingPointer.element.style.setProperty('--tc-pointer-y', pendingPointer.y + 'px');
     });
 });
+// Keep the filled portion of native range sliders in sync with their value.
+function updateRangeProgress(input) {
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 100);
+    const value = Number(input.value || min);
+    const progress = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
+    input.style.setProperty('--range-progress', progress + '%');
+}
+document.querySelectorAll('input[type="range"]').forEach(updateRangeProgress);
+document.addEventListener('input', event => {
+    if (event.target instanceof HTMLInputElement && event.target.type === 'range') updateRangeProgress(event.target);
+});
+
 document.addEventListener('pointerout', event => {
     if (!(event.target instanceof Element)) return;
     const widget = event.target.closest(INTERACTIVE_WIDGET_SELECTOR);
