@@ -128,9 +128,10 @@ async function saveInstallRegistry(registry) {
 }
 
 function isTrustedIpc(event) {
-    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
+    if (!event.sender || event.sender.isDestroyed()) return false;
     try {
-        const u = new URL(event.senderFrame.url);
+        const frameUrl = event.senderFrame?.url || event.sender.getURL();
+        const u = new URL(frameUrl);
         return u.protocol === 'file:' && path.resolve(fileURLToPath(u)).toLowerCase() === INDEX_PATH.toLowerCase();
     } catch { return false; }
 }
@@ -140,20 +141,23 @@ function registerIpcHandler(channel, handler) {
         return handler(event, ...args);
     });
 }
-registerIpcHandler('window:minimize', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    mainWindow.minimize();
+registerIpcHandler('window:minimize', event => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return false;
+    win.minimize();
     return true;
 });
-registerIpcHandler('window:close', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    mainWindow.close();
+registerIpcHandler('window:close', event => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return false;
+    win.close();
     return true;
 });
-registerIpcHandler('window:toggleFullscreen', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    mainWindow.setFullScreen(!mainWindow.isFullScreen());
-    return mainWindow.isFullScreen();
+registerIpcHandler('window:toggleFullscreen', event => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return false;
+    win.setFullScreen(!win.isFullScreen());
+    return win.isFullScreen();
 });
 
 function createWindow() {
