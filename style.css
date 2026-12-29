@@ -1538,13 +1538,30 @@ input[type="range"]:focus-visible { outline: 2px solid var(--tc-accent, #9999c4)
 .setting-toggle:checked::after { background: var(--tc-app, #fff); }
 .setting-toggle:focus-visible { outline: 2px solid var(--tc-accent, #9999c4); outline-offset: 3px; }
 
+/* Smoothly interpolated pointer coordinates create a subtle liquid-glass trail. */
+@property --tc-pointer-x {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+@property --tc-pointer-y {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+
 /* Pointer-following light on widget surfaces; pseudo layer never intercepts input. */
 .tc-pointer-widget {
   position: relative;
   isolation: isolate;
   --tc-pointer-x: 50%;
   --tc-pointer-y: 50%;
-  transition: transform .2s cubic-bezier(.2,.7,.25,1), border-color .2s ease, box-shadow .2s ease;
+  transition:
+    --tc-pointer-x .14s cubic-bezier(.2,.65,.25,1),
+    --tc-pointer-y .14s cubic-bezier(.2,.65,.25,1),
+    transform .2s cubic-bezier(.2,.7,.25,1),
+    border-color .2s ease,
+    box-shadow .2s ease;
 }
 .tc-pointer-widget::before {
   content: "";
@@ -1554,7 +1571,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--tc-accent, #9999c4)
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(170px circle at var(--tc-pointer-x) var(--tc-pointer-y),
+  background: radial-gradient(205px circle at var(--tc-pointer-x) var(--tc-pointer-y),
     color-mix(in srgb, var(--tc-accent, #9999c4) 15%, transparent), transparent 72%);
   transition: opacity .22s ease;
 }
