@@ -18,8 +18,9 @@
             <a href="#" data-page="optimizer">Optimizer</a>
             <a href="#" data-page="statistics">Statistics</a>
             <a href="#" data-page="skins">Skin Studio</a>
+            <a href="#" data-page="settings">Настройки</a>
         </nav>
-        <div class="profile">TC</div>
+        <div class="profile" aria-label="TempestCore">TC</div>
     </header>
 
     <div class="page active-page" id="dashboard">
@@ -208,6 +209,32 @@
             </div>
         </section>
         <p class="note skin-disclaimer">Автоматическая установка на этом этапе поддерживает VPK-архивы и русскую папку Dota 2. Остальные архивы можно скачать в отдельную папку. Для установки игра должна быть закрыта. Skin Studio использует отдельные слоты pak68–pak99, не затрагивая слоты оптимизации pak65–pak67.</p>
+    </div>
+    <div class="page settings-page" id="settings">
+        <section class="welcome">
+            <div><p class="eyebrow">APPLICATION PREFERENCES</p><h1>Настройки</h1><p class="subtitle">Управление интерфейсом и поведением TempestCore.</p></div>
+            <div class="game-status"><span class="status-dot" style="background:#8c8cae"></span><div><strong>TEMPESTCORE</strong><small>Локальные параметры приложения</small></div></div>
+        </section>
+        <section class="settings-grid">
+            <article class="panel settings-card">
+                <div class="panel-heading"><div><h2>Внешний вид</h2><p>Настрой интерфейс под себя.</p></div><span class="tag">INTERFACE</span></div>
+                <label class="setting-row"><span><strong>Компактный интерфейс</strong><small>Уменьшает отступы между элементами.</small></span><input id="settingCompact" type="checkbox" class="setting-toggle"></label>
+                <label class="setting-row"><span><strong>Уменьшить анимации</strong><small>Отключает плавные переходы и эффекты движения.</small></span><input id="settingReducedMotion" type="checkbox" class="setting-toggle"></label>
+            </article>
+            <article class="panel settings-card">
+                <div class="panel-heading"><div><h2>Производительность</h2><p>Частота обновления системного мониторинга.</p></div><span class="tag">SYSTEM</span></div>
+                <label class="setting-field" for="settingMonitorInterval"><span><strong>Интервал мониторинга</strong><small>Чем больше интервал, тем реже приложение запрашивает системные данные.</small></span>
+                    <select id="settingMonitorInterval"><option value="2000">2 секунды</option><option value="5000">5 секунд</option><option value="10000">10 секунд</option></select>
+                </label>
+                <label class="setting-row"><span><strong>Показывать мониторинг на главной</strong><small>Скрывает блок CPU, GPU и RAM, если он не нужен.</small></span><input id="settingShowMonitor" type="checkbox" class="setting-toggle"></label>
+            </article>
+        </section>
+        <section class="panel settings-about">
+            <div class="panel-heading"><div><h2>О приложении</h2><p>Информация о текущей сборке.</p></div><span class="tag">ABOUT</span></div>
+            <div class="settings-about-grid"><div><span>Приложение</span><strong>TempestCore</strong></div><div><span>Версия</span><strong>1.0.0</strong></div><div><span>Платформа</span><strong>Windows / Electron</strong></div></div>
+            <p class="settings-save-status" id="settingsSaveStatus" role="status" aria-live="polite">Изменения сохраняются автоматически на этом компьютере.</p>
+            <button id="resetSettings" class="secondary-button" type="button">Сбросить настройки</button>
+        </section>
     </div>
     <footer>TEMPESTCORE <span>•</span> INDEPENDENT DOTA 2 COMPANION</footer>
 </main>
