@@ -1281,7 +1281,7 @@ $('skinInstalledList')?.addEventListener('click', async event => {
 // SETTINGS
 const SETTINGS_KEY = 'tempestcore.settings.v1';
 const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorEnabled: true, monitorInterval: 2000, style: 'normal', theme: 'system', launcherDisplayMode: 'default', launcherResolution: 'default', launcherRefreshRate: 'default', launcherRenderer: 'dx11', launcherCustomArgs: '', launchProfiles: [], activeLaunchProfile: '' });
-let appSettings = { ...DEFAULT_SETTINGS };
+let appSettings = { ...DEFAULT_SETTINGS, launchProfiles: [] };
 function readSettings() {
     try {
         const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
@@ -1506,8 +1506,9 @@ $('resetLaunchProfile')?.addEventListener('click', () => {
 });
 renderLaunchProfiles();
 $('resetSettings')?.addEventListener('click', () => {
-    appSettings = { ...DEFAULT_SETTINGS };
+    appSettings = { ...DEFAULT_SETTINGS, launchProfiles: [] };
     applySettings();
+    renderLaunchProfiles();
     saveSettings();
     setText('settingsSaveStatus', 'Настройки сброшены к исходным значениям.');
 });
