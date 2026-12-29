@@ -1237,6 +1237,8 @@ function applySettings() {
     document.body.classList.toggle('reduced-motion', appSettings.reducedMotion);
     const monitor = document.querySelector('.system-panel');
     if (monitor) monitor.hidden = !appSettings.showMonitor;
+    const monitorGrid = document.querySelector('.monitor-grid');
+    if (monitorGrid) monitorGrid.classList.toggle('monitor-hidden', !appSettings.showMonitor);
     systemUpdateInterval = appSettings.monitorInterval;
     if (systemUpdateTimer) restartSystemUpdateTimer();
     if ($('settingCompact')) $('settingCompact').checked = appSettings.compact;
