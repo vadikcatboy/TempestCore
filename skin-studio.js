@@ -977,6 +977,7 @@ function createSkinStudio(deps) {
                     if (!expected || path.resolve(journal.targetDirectory).toLowerCase() !== path.resolve(expected).toLowerCase()) {
                         throw new Error('Путь журнала Skin Studio не совпадает с папкой игры.');
                     }
+                    await assertSafeInstallDirectory(expected);
                     const expectedStaging = path.join(expected, '.tempest-skin-staging-' + transactionId);
                     const expectedRollback = path.join(expected, '.tempest-skin-remove-' + transactionId);
                     if (journal.operation === 'install' && path.resolve(journal.stagingDirectory || '').toLowerCase() !== expectedStaging.toLowerCase()) {
@@ -987,6 +988,16 @@ function createSkinStudio(deps) {
                     }
                     if (journal.rollbackDirectory && path.resolve(journal.rollbackDirectory).toLowerCase() !== expectedRollback.toLowerCase()) {
                         throw new Error('Путь rollback в журнале Skin Studio недопустим.');
+                    }
+                    if (journal.operation === 'remove') {
+                        try {
+                            const rollbackStat = await fs.promises.lstat(expectedRollback);
+                            if (!rollbackStat.isDirectory() || rollbackStat.isSymbolicLink()) throw new Error('Папка rollback Skin Studio является ссылкой или не является каталогом.');
+                            const realRollback = await fs.promises.realpath(expectedRollback);
+                            if (path.resolve(realRollback).toLowerCase() !== path.resolve(expectedRollback).toLowerCase()) throw new Error('Обнаружен перенаправленный путь rollback Skin Studio.');
+                        } catch (error) {
+                            if (error.code !== 'ENOENT') throw error;
+                        }
                     }
                     const currentRegistry = await readRegistry();
                     const installedRecord = typeof journal.modId === 'string' ? currentRegistry.mods[journal.modId] : null;
@@ -1001,16 +1012,10 @@ function createSkinStudio(deps) {
                         await fs.promises.rm(journalPath, { force: true });
                         continue;
                     }
-                    if (journal.status === 'committed') {
-                        await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
-                        await fs.promises.rm(expectedRollback, { recursive: true, force: true }).catch(() => {});
-                        await fs.promises.rm(journalPath, { force: true });
-                        continue;
-                    }
                     if (journal.operation === 'install') {
                         for (const file of journal.files) {
-                            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak(?:6[89]|[7-9]\d)_(?:dir|\d{3})\.vpk$/i.test(file.fileName)) {
-                                throw new Error('Имя файла в журнале Skin Studio недопустимо.');
+                            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak(?:6[89]|[7-9]\d)_(?:dir|\d{3})\.vpk$/i.test(file.fileName) || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.sha256)) {
+                                throw new Error('Файл в журнале Skin Studio не прошёл проверку.');
                             }
                             const finalPath = path.join(expected, file.fileName);
                             try {
@@ -1026,12 +1031,15 @@ function createSkinStudio(deps) {
                         }
                     } else if (journal.operation === 'remove' && typeof journal.rollbackDirectory === 'string') {
                         for (const file of journal.files) {
-                            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak(?:6[89]|[7-9]\d)_(?:dir|\d{3})\.vpk$/i.test(file.fileName)) {
-                                throw new Error('Имя файла в журнале Skin Studio недопустимо.');
+                            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak(?:6[89]|[7-9]\d)_(?:dir|\d{3})\.vpk$/i.test(file.fileName) || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.sha256)) {
+                                throw new Error('Файл в журнале Skin Studio не прошёл проверку.');
                             }
                             const backupPath = path.join(expectedRollback, file.fileName);
                             try {
-                                await fs.promises.lstat(backupPath);
+                                const backupStat = await fs.promises.lstat(backupPath);
+                                if (!backupStat.isFile() || backupStat.isSymbolicLink() || sha256Buffer(await fs.promises.readFile(backupPath)) !== file.sha256) {
+                                    throw new Error('Rollback-файл ' + file.fileName + ' не прошёл проверку хеша.');
+                                }
                                 const finalPath = path.join(expected, file.fileName);
                                 try {
                                     await fs.promises.lstat(finalPath);
