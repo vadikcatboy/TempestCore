@@ -2139,3 +2139,83 @@ body[data-style="glass"] .system-panel .stat.tc-pointer-widget:hover {
   .dashboard-launch-content { align-items: flex-start; gap: 14px; }
   .dashboard-launch-icon { flex-basis: 56px; width: 56px; height: 56px; }
 }
+
+
+/* Frameless native window controls and draggable top bar. */
+.top-panel {
+  -webkit-app-region: drag;
+  user-select: none;
+  padding-right: 10px;
+}
+.top-panel nav,
+.top-panel .logo,
+.window-controls,
+.window-control {
+  -webkit-app-region: no-drag;
+}
+.top-panel nav { margin-left: auto; margin-right: 22px; }
+.window-controls {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 8px 0 8px 8px;
+}
+.window-control {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  min-width: 38px;
+  height: 34px;
+  padding: 0;
+  color: var(--tc-text, #f3f3f7);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease;
+}
+.window-control:hover {
+  background: color-mix(in srgb, var(--tc-raised, #34343f) 82%, transparent);
+  border-color: var(--tc-border, #454552);
+}
+.window-control.close:hover {
+  color: #fff;
+  background: #c64242;
+  border-color: #df5555;
+}
+.window-control.minimize span {
+  width: 12px;
+  height: 1.5px;
+  background: currentColor;
+  transform: translateY(4px);
+}
+.window-control.fullscreen span {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+.window-control.close span {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+.window-control.close span::before,
+.window-control.close span::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.window-control.close span::after { transform: rotate(-45deg); }
+@media (max-width: 900px) {
+  .top-panel { flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
+  .top-panel nav { order: 3; width: 100%; justify-content: center; flex-wrap: wrap; margin: 0; }
+  .window-controls { margin-left: auto; padding: 0; }
+}
