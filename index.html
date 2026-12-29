@@ -126,6 +126,25 @@
                 </div>
                 <p class="launcher-settings-status" id="launcherSettingsStatus" role="status" aria-live="polite">Параметры сохраняются автоматически.</p>
             </section>
+            <section class="panel launcher-settings-panel launch-profiles-panel">
+                <div class="panel-heading"><div><h2>Профили запуска</h2><p>Сохраняй разные наборы параметров и переключайся между ними.</p></div><span class="tag">PROFILES</span></div>
+                <div class="launch-profile-toolbar">
+                    <label class="launcher-setting launch-profile-select"><span>Активный профиль</span><select id="launchProfileSelect"><option value="">Основной</option></select></label>
+                    <label class="launcher-setting launch-profile-name"><span>Название профиля</span><input id="launchProfileName" type="text" maxlength="32" autocomplete="off" placeholder="Например, Максимальный FPS"></label>
+                </div>
+                <div class="launch-profile-actions">
+                    <button id="createLaunchProfile" type="button" class="secondary-button">Создать профиль</button>
+                    <button id="saveLaunchProfile" type="button" class="primary-button">Сохранить профиль</button>
+                    <button id="deleteLaunchProfile" type="button" class="secondary-button">Удалить профиль</button>
+                    <button id="resetLaunchProfile" type="button" class="secondary-button">Сбросить параметры</button>
+                </div>
+                <label class="launcher-setting launch-custom-args">
+                    <span>Дополнительные параметры запуска</span>
+                    <textarea id="launcherCustomArgs" rows="3" maxlength="500" spellcheck="false" placeholder="-novid -console +fps_max 0"></textarea>
+                    <small>Разрешены только поддерживаемые параметры: -novid, -console, -high, -nojoy, -nohltv, -preload, -vconsole и +fps_max с числом от 0 до 1000. Остальные будут отклонены.</small>
+                </label>
+                <p class="launcher-settings-status" id="launchProfilesStatus" role="status" aria-live="polite">Профили сохраняются локально на этом компьютере.</p>
+            </section>
         </section>
         <section class="launcher-subpage" role="tabpanel" data-launcher-page="monitor" hidden>
             <article class="panel system-panel">
