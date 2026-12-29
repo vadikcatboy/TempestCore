@@ -923,14 +923,20 @@ function renderSkinInstalled() {
         container.appendChild(row);
     }
 }
-function setSkinPreview(image, preview, fallback, name) {
+function setSkinPreview(image, preview, fallback) {
+    const media = image.parentElement;
+    media?.querySelector('.skin-preview-fallback')?.remove();
+    image.hidden = false;
     image.onerror = () => {
         if (fallback && image.dataset.fallbackUsed !== '1') {
             image.dataset.fallbackUsed = '1';
             image.src = fallback;
             return;
         }
-        image.replaceWith(skinElement('div', 'skin-preview-fallback', 'D2'));
+        image.hidden = true;
+        if (media && !media.querySelector('.skin-preview-fallback')) {
+            media.insertBefore(skinElement('div', 'skin-preview-fallback', 'D2'), image);
+        }
     };
     image.dataset.fallbackUsed = '0';
     if (preview) image.src = preview;
@@ -938,7 +944,10 @@ function setSkinPreview(image, preview, fallback, name) {
         image.dataset.fallbackUsed = '1';
         image.src = fallback;
     } else {
-        image.replaceWith(skinElement('div', 'skin-preview-fallback', 'D2'));
+        image.hidden = true;
+        if (media && !media.querySelector('.skin-preview-fallback')) {
+            media.insertBefore(skinElement('div', 'skin-preview-fallback', 'D2'), image);
+        }
     }
 }
 function createSkinCard(mod) {
@@ -958,7 +967,7 @@ function createSkinCard(mod) {
         image.loading = 'lazy';
         image.decoding = 'async';
         image.referrerPolicy = 'no-referrer';
-        setSkinPreview(image, preview, previewFallback, mod.name);
+        setSkinPreview(image, preview, previewFallback);
         if (image.isConnected || image.parentNode === null) media.appendChild(image);
     } else {
         media.appendChild(skinElement('div', 'skin-preview-fallback', 'D2'));
@@ -985,7 +994,7 @@ function createSkinCard(mod) {
             const selected = variants[Number(styleSelect.value)] || {};
             const currentImage = media.querySelector('img');
             if (!currentImage) return;
-            setSkinPreview(currentImage, selected.preview || mod.preview, selected.previewFallback || mod.previewFallback, mod.name);
+            setSkinPreview(currentImage, selected.preview || mod.preview, selected.previewFallback || mod.previewFallback);
         });
         body.appendChild(styleSelect);
     } else if (variants[0]?.label) {
