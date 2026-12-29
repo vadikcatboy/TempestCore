@@ -49,11 +49,11 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
 
         const easing = 'cubic-bezier(.65, 0, .35, 1)';
         const outgoing = current.animate(
-            [{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-direction * distance}px)`, opacity: 0.72 }],
+            [{ transform: 'translateX(0)' }, { transform: `translateX(${-direction * distance}px)` }],
             { duration, easing, fill: 'both' }
         );
         const incoming = target.animate(
-            [{ transform: `translateX(${direction * distance}px)`, opacity: 0.72 }, { transform: 'translateX(0)', opacity: 1 }],
+            [{ transform: `translateX(${direction * distance}px)` }, { transform: 'translateX(0)' }],
             { duration, easing, fill: 'both' }
         );
 
