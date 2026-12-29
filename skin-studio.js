@@ -156,7 +156,8 @@ function flattenCatalog(modsJson, manifestJson) {
             : (typeof mod.file === 'string' ? [{ label: '', file: mod.file, preview: mod.preview }] : []);
         const variants = [];
         for (const style of variantSource.slice(0, 40)) {
-            const fileName = safeFileName(style.file);
+            let fileName;
+            try { fileName = safeFileName(style.file); } catch (_) { continue; }
             const releaseFile = filesByKey.get(normalizeKey(categoryId + '/' + fileName));
             if (!releaseFile) continue;
             variants.push({
