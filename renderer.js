@@ -33,7 +33,7 @@ const navigationPages = [...document.querySelectorAll('.page')];
 const pageStage = document.querySelector('.page-stage');
 let pageTransitionRunning = false;
 
-for (const link of document.querySelectorAll('nav a[data-page]')) {
+for (const link of document.querySelectorAll('[data-page]')) {
     link.addEventListener('click', async event => {
         event.preventDefault();
         const pageName = link.dataset.page;
@@ -52,7 +52,7 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
 
         pageTransitionRunning = true;
         document.querySelectorAll('nav a').forEach(item => item.classList.remove('active'));
-        link.classList.add('active');
+        document.querySelector(`nav a[data-page="${pageName}"]`)?.classList.add('active');
 
         try {
             if (reduceMotion) {
