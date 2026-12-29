@@ -923,31 +923,43 @@ function renderSkinInstalled() {
         container.appendChild(row);
     }
 }
+function setSkinPreview(image, preview, fallback, name) {
+    image.onerror = () => {
+        if (fallback && image.dataset.fallbackUsed !== '1') {
+            image.dataset.fallbackUsed = '1';
+            image.src = fallback;
+            return;
+        }
+        image.replaceWith(skinElement('div', 'skin-preview-fallback', 'D2'));
+    };
+    image.dataset.fallbackUsed = '0';
+    if (preview) image.src = preview;
+    else if (fallback) {
+        image.dataset.fallbackUsed = '1';
+        image.src = fallback;
+    } else {
+        image.replaceWith(skinElement('div', 'skin-preview-fallback', 'D2'));
+    }
+}
 function createSkinCard(mod) {
     const installed = skinInstalledData.find(item => item.id === mod.id);
     const card = skinElement('article', 'skin-card');
     card.dataset.modId = mod.id;
 
+    const variants = Array.isArray(mod.variants) ? mod.variants : [];
+    const initialVariant = variants[0] || {};
+    const preview = initialVariant.preview || mod.preview;
+    const previewFallback = initialVariant.previewFallback || mod.previewFallback;
+
     const media = skinElement('div', 'skin-card-media');
-    if (mod.preview) {
+    if (preview || previewFallback) {
         const image = document.createElement('img');
-        image.src = mod.preview;
         image.alt = mod.name;
         image.loading = 'lazy';
         image.decoding = 'async';
         image.referrerPolicy = 'no-referrer';
-        image.addEventListener('error', () => {
-            if (mod.previewFallback && image.dataset.fallbackUsed !== '1') {
-                image.dataset.fallbackUsed = '1';
-                image.src = mod.previewFallback;
-                image.addEventListener('error', () => {
-                    image.replaceWith(skinElement('div', 'skin-preview-fallback', 'D2'));
-                }, { once: true });
-                return;
-            }
-            image.replaceWith(skinElement('div', 'skin-preview-fallback', 'D2'));
-        }, { once: true });
-        media.appendChild(image);
+        setSkinPreview(image, preview, previewFallback, mod.name);
+        if (image.isConnected || image.parentNode === null) media.appendChild(image);
     } else {
         media.appendChild(skinElement('div', 'skin-preview-fallback', 'D2'));
     }
@@ -960,7 +972,6 @@ function createSkinCard(mod) {
     const details = [mod.author ? 'Автор: ' + mod.author : 'Автор не указан', mod.groupName || ''].filter(Boolean).join(' · ');
     body.appendChild(skinElement('p', 'skin-card-meta', details));
 
-    const variants = Array.isArray(mod.variants) ? mod.variants : [];
     let styleSelect = null;
     if (variants.length > 1) {
         styleSelect = document.createElement('select');
@@ -969,6 +980,12 @@ function createSkinCard(mod) {
         styleSelect.dataset.skinStyle = 'true';
         variants.forEach((variant, index) => {
             styleSelect.appendChild(new Option(variant.label || ('Вариант ' + (index + 1)), String(index)));
+        });
+        styleSelect.addEventListener('change', () => {
+            const selected = variants[Number(styleSelect.value)] || {};
+            const currentImage = media.querySelector('img');
+            if (!currentImage) return;
+            setSkinPreview(currentImage, selected.preview || mod.preview, selected.previewFallback || mod.previewFallback, mod.name);
         });
         body.appendChild(styleSelect);
     } else if (variants[0]?.label) {
