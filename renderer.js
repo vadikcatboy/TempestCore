@@ -453,7 +453,136 @@ function setStatisticsLoadMoreState() {
     button.disabled = statisticsMatchesLoading || !statisticsHasMoreMatches;
     button.textContent = statisticsMatchesLoading ? 'Загрузка...' : statisticsHasMoreMatches ? 'Показать ещё матчи' : 'Больше матчей нет';
 }
+
+let statisticsDataPromise = null;
+
+function requestStatisticsData() {
+    if (!statisticsDataPromise) {
+        statisticsDataPromise = Promise.resolve()
+            .then(() => window.tempest.getStatistics())
+            .finally(() => { statisticsDataPromise = null; });
+    }
+    return statisticsDataPromise;
+}
+
+function setDashboardMatchEmpty(title, description) {
+    setText('dashboardMatchEmptyTitle', title);
+    setText('dashboardMatchEmptyDescription', description);
+}
+
+function renderDashboardHero(rank, hero) {
+    const portrait = $(`dashboardHero${rank}Portrait`);
+    if (!portrait) return;
+    const hasData = Boolean(hero && Number(hero.games) > 0);
+    const image = createStatisticsHeroPortrait(
+        hasData ? hero.heroPortrait : null,
+        hasData ? hero.name : 'Портрет героя',
+        rank,
+        'dashboard-hero-portrait'
+    );
+    portrait.replaceChildren(image);
+    setText(`dashboardHero${rank}Name`, hasData ? (hero.name || 'Неизвестный герой') : 'Нет данных');
+    setText(
+        `dashboardHero${rank}Meta`,
+        hasData
+            ? `${Number(hero.games || 0).toLocaleString('ru-RU')} матчей · ${Number(hero.winrate || 0).toLocaleString('ru-RU')}% побед`
+            : 'Пока нет данных'
+    );
+}
+
+function renderDashboardMatch(match, connected) {
+    const empty = $('dashboardMatchEmpty');
+    const container = $('dashboardLastMatch');
+    if (!empty || !container) return;
+
+    if (!match) {
+        container.hidden = true;
+        empty.hidden = false;
+        setDashboardMatchEmpty(
+            connected ? 'Нет данных о матчах' : 'Steam-профиль не подключён',
+            connected
+                ? 'История матчей скрыта или пока недоступна в OpenDota.'
+                : 'Подключи Steam-профиль во вкладке Statistics, чтобы увидеть последнюю игру.'
+        );
+        return;
+    }
+
+    empty.hidden = true;
+    container.hidden = false;
+    container.replaceChildren();
+
+    const portrait = createStatisticsHeroPortrait(match.heroPortrait, match.hero, match.hero, 'dashboard-match-portrait');
+    const copy = document.createElement('div');
+    copy.className = 'dashboard-match-copy';
+
+    const titleRow = document.createElement('div');
+    titleRow.className = 'dashboard-match-title-row';
+    const title = document.createElement('strong');
+    title.className = 'dashboard-match-title';
+    title.textContent = match.hero || 'Неизвестный герой';
+
+    const result = document.createElement('span');
+    const resultLabel = match.won === null ? 'Нет данных' : match.won ? 'Победа' : 'Поражение';
+    result.className = `dashboard-match-result ${match.won === null ? 'unknown' : match.won ? 'win' : 'loss'}`;
+    result.textContent = resultLabel;
+    titleRow.append(title, result);
+
+    const stats = document.createElement('div');
+    stats.className = 'dashboard-match-stats';
+    const values = [
+        ['K / D / A', `${Number(match.kills) || 0} / ${Number(match.deaths) || 0} / ${Number(match.assists) || 0}`],
+        ['Время', formatStatisticsDuration(match.duration)],
+        ['GPM', Number(match.gpm) || 0],
+        ['XPM', Number(match.xpm) || 0],
+        ['Дата', formatStatisticsDate(match.startTime)]
+    ];
+    for (const [label, value] of values) {
+        const item = document.createElement('div');
+        item.className = 'dashboard-match-stat';
+        const itemLabel = document.createElement('span');
+        itemLabel.textContent = label;
+        const itemValue = document.createElement('strong');
+        itemValue.textContent = String(value);
+        item.append(itemLabel, itemValue);
+        stats.appendChild(item);
+    }
+
+    copy.append(titleRow, stats);
+    container.append(portrait, copy);
+}
+
+function renderDashboardStatistics(data) {
+    const connected = data?.connected === true;
+    const matches = Array.isArray(data?.recentMatches) ? data.recentMatches : [];
+    const heroes = Array.isArray(data?.topHeroes)
+        ? data.topHeroes.filter(hero => Number(hero.games) > 0)
+        : [];
+
+    renderDashboardMatch(matches[0] || null, connected);
+    renderDashboardHero(1, heroes[0] || null);
+    renderDashboardHero(2, heroes[1] || null);
+    renderDashboardHero(3, heroes[2] || null);
+}
+
+async function loadDashboardStatistics() {
+    try {
+        const saved = await window.tempest.getStatisticsProfile();
+        if (!saved?.connected) {
+            renderDashboardStatistics({ connected: false });
+            return;
+        }
+        const data = await requestStatisticsData();
+        if (!data?.success) throw new Error(data?.message || 'Не удалось получить статистику.');
+        renderDashboardStatistics(data);
+    } catch (error) {
+        console.error('Ошибка загрузки статистики главной страницы:', error);
+        renderDashboardStatistics({ connected: true, recentMatches: [], topHeroes: [] });
+        setDashboardMatchEmpty('Не удалось загрузить последнюю игру', errorMessage(error, 'Ошибка загрузки статистики.'));
+    }
+}
+
 function renderStatistics(data) {
+    renderDashboardStatistics(data);
     if (!data?.connected) {
         setStatisticsStatus('Профиль не подключён. Введи SteamID64 или ссылку на числовой Steam-профиль.');
         $('statisticsProfile').hidden = true;
@@ -525,7 +654,7 @@ async function loadStatistics() {
         } else {
             renderStatistics({ connected: false });
         }
-        const data = await window.tempest.getStatistics();
+        const data = await requestStatisticsData();
         if (!data?.success) throw new Error(data?.message || 'Не удалось получить статистику.');
         renderStatistics(data);
     } catch (error) {
@@ -721,4 +850,5 @@ $('statisticsMatches')?.addEventListener('click', event => {
 
 // INITIALIZATION
 setDisabled('launchDota', true);
+loadDashboardStatistics();
 findDota();
