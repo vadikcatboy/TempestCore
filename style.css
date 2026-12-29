@@ -1690,3 +1690,57 @@ body.interactive-effects-off input[type="range"]::-moz-range-thumb { transition:
   body[data-theme] input[type="range"]::-moz-range-thumb { transition: none !important; }
 }
 
+
+
+/* TempestCore scrollbar: replace the native white Windows track with theme-aware glass. */
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: var(--tc-accent, #9999c4) var(--tc-app, #19191f);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--tc-accent, #9999c4) color-mix(in srgb, var(--tc-app, #19191f) 88%, transparent);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--tc-app, #19191f) 92%, transparent);
+  border-left: 1px solid var(--tc-border, #393943);
+}
+::-webkit-scrollbar-thumb {
+  min-height: 36px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--tc-accent, #9999c4) 88%, white 12%),
+    var(--tc-accent, #9999c4));
+  border: 2px solid var(--tc-app, #19191f);
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--tc-accent, #9999c4) 76%, white 24%),
+    color-mix(in srgb, var(--tc-accent, #9999c4) 88%, white 12%));
+  border: 2px solid var(--tc-app, #19191f);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:active {
+  background: var(--tc-accent, #9999c4);
+}
+::-webkit-scrollbar-corner {
+  background: var(--tc-app, #19191f);
+}
+body[data-style="glass"] {
+  scrollbar-color: color-mix(in srgb, var(--tc-accent) 82%, white 18%) color-mix(in srgb, var(--tc-app) 72%, transparent);
+}
+body[data-style="glass"]::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--tc-app) 72%, transparent);
+  backdrop-filter: blur(12px);
+}
+body[data-style="matte"]::-webkit-scrollbar-thumb {
+  box-shadow: none;
+}
+body[data-style="neon"]::-webkit-scrollbar-thumb {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tc-accent) 55%, transparent);
+}
