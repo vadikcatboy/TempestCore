@@ -979,10 +979,10 @@ function createSkinStudio(deps) {
                     }
                     const expectedStaging = path.join(expected, '.tempest-skin-staging-' + transactionId);
                     const expectedRollback = path.join(expected, '.tempest-skin-remove-' + transactionId);
-                    if (journal.operation === 'install' && path.resolve(expectedStaging).toLowerCase() !== expectedStaging.toLowerCase()) {
+                    if (journal.operation === 'install' && path.resolve(journal.stagingDirectory || '').toLowerCase() !== expectedStaging.toLowerCase()) {
                         throw new Error('Путь staging в журнале Skin Studio недопустим.');
                     }
-                    if (journal.operation === 'remove' && path.resolve(expectedRollback).toLowerCase() !== expectedRollback.toLowerCase()) {
+                    if (journal.operation === 'remove' && path.resolve(journal.rollbackDirectory || '').toLowerCase() !== expectedRollback.toLowerCase()) {
                         throw new Error('Путь rollback в журнале Skin Studio недопустим.');
                     }
                     if (journal.rollbackDirectory && path.resolve(journal.rollbackDirectory).toLowerCase() !== expectedRollback.toLowerCase()) {
@@ -991,19 +991,19 @@ function createSkinStudio(deps) {
                     const currentRegistry = await readRegistry();
                     const installedRecord = typeof journal.modId === 'string' ? currentRegistry.mods[journal.modId] : null;
                     if (journal.operation === 'install' && installedRecord && installedRecord.transactionId === journal.id) {
-                        await fs.promises.rm(journal.stagingDirectory || '', { recursive: true, force: true }).catch(() => {});
-                        await fs.promises.rm(journal.rollbackDirectory || '', { recursive: true, force: true }).catch(() => {});
+                        await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
+                        await fs.promises.rm(expectedRollback, { recursive: true, force: true }).catch(() => {});
                         await fs.promises.rm(journalPath, { force: true });
                         continue;
                     }
                     if (journal.operation === 'remove' && !installedRecord) {
-                        await fs.promises.rm(journal.rollbackDirectory || '', { recursive: true, force: true }).catch(() => {});
+                        await fs.promises.rm(expectedRollback, { recursive: true, force: true }).catch(() => {});
                         await fs.promises.rm(journalPath, { force: true });
                         continue;
                     }
                     if (journal.status === 'committed') {
-                        await fs.promises.rm(journal.stagingDirectory || '', { recursive: true, force: true }).catch(() => {});
-                        await fs.promises.rm(journal.rollbackDirectory || '', { recursive: true, force: true }).catch(() => {});
+                        await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
+                        await fs.promises.rm(expectedRollback, { recursive: true, force: true }).catch(() => {});
                         await fs.promises.rm(journalPath, { force: true });
                         continue;
                     }
@@ -1046,7 +1046,7 @@ function createSkinStudio(deps) {
                         }
                         await fs.promises.rm(expectedRollback, { recursive: true, force: true });
                     }
-                    await fs.promises.rm(journal.stagingDirectory || '', { recursive: true, force: true }).catch(() => {});
+                    await fs.promises.rm(expectedStaging, { recursive: true, force: true }).catch(() => {});
                     await fs.promises.rm(journalPath, { force: true });
                 } catch (error) {
                     console.error('Skin Studio: автоматическое восстановление остановлено:', error);
