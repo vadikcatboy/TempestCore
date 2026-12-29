@@ -1434,6 +1434,12 @@ function renderLaunchProfiles() {
     const select = $('launchProfileSelect');
     if (!select) return;
     select.replaceChildren();
+    if (!appSettings.launchProfiles.length) {
+        const emptyOption = document.createElement('option');
+        emptyOption.value = '';
+        emptyOption.textContent = 'Нет сохранённых профилей';
+        select.append(emptyOption);
+    }
     appSettings.launchProfiles.forEach(profile => {
         const option = document.createElement('option');
         option.value = profile.id;
@@ -1451,7 +1457,11 @@ function createLaunchProfile() {
         setText('launchProfilesStatus', 'Можно создать не более 20 профилей.', true);
         return;
     }
-    const name = ($('launchProfileName')?.value || '').trim().slice(0, 32) || 'Новый профиль';
+    const activeProfile = appSettings.launchProfiles.find(profile => profile.id === appSettings.activeLaunchProfile);
+    const enteredName = ($('launchProfileName')?.value || '').trim().slice(0, 32);
+    const name = enteredName && enteredName !== activeProfile?.name
+        ? enteredName
+        : activeProfile ? (activeProfile.name + ' (копия)').slice(0, 32) : 'Новый профиль';
     const id = 'profile-' + Date.now().toString(36);
     const profile = { id, name, ...currentLaunchConfig() };
     appSettings.launchProfiles.push(profile);
