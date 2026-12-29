@@ -1332,11 +1332,17 @@ function saveSettings() {
     }
 }
 function updateLauncherApplyModeInfo() {
+    const selectedMode = appSettings.launcherApplyMode === 'steam' ? 'steam' : 'temporary';
+    document.querySelectorAll('[data-launcher-apply-mode]').forEach(button => {
+        const selected = button.dataset.launcherApplyMode === selectedMode;
+        button.classList.toggle('is-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+    });
     const info = $('launcherApplyModeInfo');
     if (!info) return;
-    info.textContent = appSettings.launcherApplyMode === 'steam'
-        ? 'Постоянный режим: перед записью Steam нужно полностью закрыть. TempestCore обновит параметры Dota 2 в localconfig.vdf и запустит Steam. При возврате во временный режим исходная строка Steam будет восстановлена.'
-        : 'Временный режим: параметры действуют только при запуске через TempestCore. Настройки Steam не меняются.';
+    info.textContent = selectedMode === 'steam'
+        ? 'Выбрано сохранение в Steam. Для записи параметров и запуска игры полностью закрой Steam через меню «Steam → Выход». При возврате к временному режиму TempestCore восстановит исходную строку параметров Steam.'
+        : 'Выбрано временное применение. Параметры действуют только при запуске через TempestCore. Настройки Steam не меняются.';
 }
 function applySettings() {
     document.body.classList.toggle('compact-ui', appSettings.compact);
@@ -1420,7 +1426,16 @@ bindLauncherSetting('launcherDisplayMode', 'launcherDisplayMode');
 bindLauncherSetting('launcherResolution', 'launcherResolution');
 bindLauncherSetting('launcherRefreshRate', 'launcherRefreshRate');
 bindLauncherSetting('launcherRenderer', 'launcherRenderer');
-bindLauncherSetting('launcherApplyMode', 'launcherApplyMode');
+document.querySelectorAll('[data-launcher-apply-mode]').forEach(button => {
+    button.addEventListener('click', () => {
+        const mode = button.dataset.launcherApplyMode;
+        if (!['temporary', 'steam'].includes(mode)) return;
+        appSettings.launcherApplyMode = mode;
+        updateLauncherApplyModeInfo();
+        saveSettings();
+        setText('launcherSettingsStatus', 'Способ применения сохранён.');
+    });
+});
 $('launcherCustomArgs')?.addEventListener('change', event => {
     appSettings.launcherCustomArgs = event.target.value.slice(0, 500);
     saveSettings();
