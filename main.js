@@ -1680,7 +1680,7 @@ registerIpcHandler('dota:launch', async (_event, options = {}) => {
     if (customArgsText.length > 500 || /[;"'\\\\&|<>\x00-\x1f]/.test(customArgsText)) {
         return { success: false, message: 'Дополнительные параметры содержат недопустимые символы или превышают лимит 500 символов.' };
     }
-    const customTokens = customArgsText.trim() ? customArgsText.trim().split(/\\s+/) : [];
+    const customTokens = customArgsText.trim() ? customArgsText.trim().split(/\s+/) : [];
     const allowedFlags = new Set(['-novid', '-console', '-high', '-nojoy', '-nohltv', '-preload', '-vconsole']);
     const seenFlags = new Set();
     for (let index = 0; index < customTokens.length; index += 1) {
@@ -1690,7 +1690,7 @@ registerIpcHandler('dota:launch', async (_event, options = {}) => {
             args.push(token);
             continue;
         }
-        if (token === '+fps_max' && index + 1 < customTokens.length && /^\\d{1,4}$/.test(customTokens[index + 1])) {
+        if (token === '+fps_max' && index + 1 < customTokens.length && /^\d{1,4}$/.test(customTokens[index + 1])) {
             const fpsLimit = Number(customTokens[index + 1]);
             if (fpsLimit <= 1000 && !seenFlags.has(token)) {
                 seenFlags.add(token);
