@@ -1184,7 +1184,7 @@ body[data-style="glass"] {
 body[data-style="glass"]::before {
   content: "";
   position: fixed;
-  z-index: -1;
+  z-index: 0;
   inset: -18%;
   pointer-events: none;
   background:
@@ -1193,6 +1193,8 @@ body[data-style="glass"]::before {
   filter: blur(48px);
 }
 body[data-style="glass"] .app {
+  position: relative;
+  z-index: 1;
   background: color-mix(in srgb, var(--tc-app) 43%, transparent);
   border: 1px solid rgba(255,255,255,.20);
   border-radius: 27px;
