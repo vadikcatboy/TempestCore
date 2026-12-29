@@ -1107,23 +1107,23 @@ document.addEventListener('input', event => {
 setDisabled('launchDota', true);
 findDota();
 
-// Frameless window controls.
-$('windowMinimize')?.addEventListener('click', () => {
-    window.tempest.minimizeWindow().catch(error => console.error('Не удалось свернуть окно:', error));
-});
-$('windowClose')?.addEventListener('click', () => {
-    window.tempest.closeWindow().catch(error => console.error('Не удалось закрыть окно:', error));
-});
-$('windowFullscreen')?.addEventListener('click', async () => {
-    try {
-        const isFullscreen = await window.tempest.toggleFullscreen();
-        const button = $('windowFullscreen');
-        if (button) {
-            button.classList.toggle('is-active', isFullscreen);
-            button.setAttribute('aria-label', isFullscreen ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим');
-            button.title = isFullscreen ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим';
-        }
-    } catch (error) {
-        console.error('Не удалось переключить полноэкранный режим:', error);
-    }
+// Frameless window controls. Explicitly leave the draggable title-bar region on click.
+function bindWindowControl(id, action) {
+    const button = $(id);
+    if (!button) return;
+    button.addEventListener('pointerdown', event => event.stopPropagation());
+    button.addEventListener('click', async event => {
+        event.preventDefault();
+        event.stopPropagation();
+        try { await action(button); }
+        catch (error) { console.error(`Window control ${id} failed:`, error); }
+    });
+}
+bindWindowControl('windowMinimize', async () => window.tempest.minimizeWindow());
+bindWindowControl('windowClose', async () => window.tempest.closeWindow());
+bindWindowControl('windowFullscreen', async button => {
+    const isFullscreen = await window.tempest.toggleFullscreen();
+    button.classList.toggle('is-active', isFullscreen);
+    button.setAttribute('aria-label', isFullscreen ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим');
+    button.title = isFullscreen ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим';
 });
