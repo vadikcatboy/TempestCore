@@ -1755,3 +1755,38 @@ body[data-style="neon"]::-webkit-scrollbar-thumb {
   background: radial-gradient(145px circle at var(--tc-pointer-x) var(--tc-pointer-y),
     color-mix(in srgb, var(--tc-accent, #9999c4) 12%, transparent), transparent 74%);
 }
+
+/* System monitor: keep each metric as one compact unit. The value is inline
+   with its label; the progress track remains the only second-row element. */
+.system-panel .stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 12px;
+  min-width: 0;
+}
+.system-panel .stat > span,
+.system-panel .stat > strong {
+  grid-row: 1;
+  min-width: 0;
+}
+.system-panel .stat > span {
+  grid-column: 1;
+}
+.system-panel .stat > strong {
+  grid-column: 2;
+  justify-self: end;
+  font-size: 19px;
+  line-height: 1.2;
+  font-weight: 650;
+}
+.system-panel .stat > .progress {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .system-panel .stat > strong { font-size: 17px; }
+}
