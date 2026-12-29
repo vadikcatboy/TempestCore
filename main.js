@@ -1913,3 +1913,8 @@ if(gotSingleInstanceLock){
         } catch (error) {
             console.error('Skin Studio временно отключена из-за ошибки инициализации:', error);
         }
+        createWindow();
+    }).catch(error => { console.error('Ошибка инициализации TempestCore:', error); app.quit(); });
+    app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
+    app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+}
