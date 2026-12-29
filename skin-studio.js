@@ -48,7 +48,7 @@ const CATEGORY_NAMES = Object.freeze({
     'mega-kill': 'Мега-киллы',
     'high-five': 'Дай пять',
     'ranged-attack': 'Дальние атаки',
-    versus-screens: 'Экраны противостояния',
+    'versus-screens': 'Экраны противостояния',
     emblems: 'Эмблемы',
     pedestal: 'Пьедесталы',
     pings: 'Пинги',
