@@ -1512,6 +1512,7 @@ $('resetSettings')?.addEventListener('click', () => {
     setText('settingsSaveStatus', 'Настройки сброшены к исходным значениям.');
 });
 readSettings();
+renderLaunchProfiles();
 
 // Lightweight pointer lighting for actual widget surfaces (never parent bars around buttons).
 const INTERACTIVE_WIDGET_SELECTOR = [
