@@ -1744,3 +1744,14 @@ body[data-style="matte"]::-webkit-scrollbar-thumb {
 body[data-style="neon"]::-webkit-scrollbar-thumb {
   box-shadow: 0 0 8px color-mix(in srgb, var(--tc-accent) 55%, transparent);
 }
+
+
+/* Keep pointer-following light in the system monitor, without moving the metric cards. */
+.system-panel .tc-pointer-widget,
+.system-panel .tc-pointer-widget:hover {
+  transform: none !important;
+}
+.system-panel .tc-pointer-widget::before {
+  background: radial-gradient(145px circle at var(--tc-pointer-x) var(--tc-pointer-y),
+    color-mix(in srgb, var(--tc-accent, #9999c4) 12%, transparent), transparent 74%);
+}
