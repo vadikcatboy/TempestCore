@@ -380,7 +380,8 @@ if (launchDotaButton) launchDotaButton.addEventListener('click', async () => {
         displayMode: appSettings.launcherDisplayMode,
         resolution: appSettings.launcherResolution,
         refreshRate: appSettings.launcherRefreshRate,
-        renderer: appSettings.launcherRenderer
+        renderer: appSettings.launcherRenderer,
+        customArgs: appSettings.launcherCustomArgs
     }); setLauncherStatus(result?.message || (result?.success ? 'Запуск отправлен в Steam.' : 'Не удалось запустить игру.'), result?.success === true); }
     catch (error) { console.error('Ошибка запуска Dota 2:', error); setLauncherStatus(`Ошибка запуска: ${errorMessage(error)}`); }
     finally { launchDotaButton.disabled = false; launchDotaButton.textContent = 'Запустить игру'; }
@@ -1279,7 +1280,7 @@ $('skinInstalledList')?.addEventListener('click', async event => {
 
 // SETTINGS
 const SETTINGS_KEY = 'tempestcore.settings.v1';
-const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorEnabled: true, monitorInterval: 2000, style: 'normal', theme: 'system', launcherDisplayMode: 'default', launcherResolution: 'default', launcherRefreshRate: 'default', launcherRenderer: 'dx11' });
+const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorEnabled: true, monitorInterval: 2000, style: 'normal', theme: 'system', launcherDisplayMode: 'default', launcherResolution: 'default', launcherRefreshRate: 'default', launcherRenderer: 'dx11', launcherCustomArgs: '', launchProfiles: [], activeLaunchProfile: '' });
 let appSettings = { ...DEFAULT_SETTINGS };
 function readSettings() {
     try {
@@ -1296,8 +1297,25 @@ function readSettings() {
                 launcherDisplayMode: ['default', 'windowed', 'borderless', 'fullscreen'].includes(saved.launcherDisplayMode) ? saved.launcherDisplayMode : DEFAULT_SETTINGS.launcherDisplayMode,
                 launcherResolution: ['default', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160'].includes(saved.launcherResolution) ? saved.launcherResolution : DEFAULT_SETTINGS.launcherResolution,
                 launcherRefreshRate: ['default', '60', '75', '90', '120', '144', '165', '240'].includes(String(saved.launcherRefreshRate)) ? String(saved.launcherRefreshRate) : DEFAULT_SETTINGS.launcherRefreshRate,
-                launcherRenderer: ['dx11', 'vulkan'].includes(saved.launcherRenderer) ? saved.launcherRenderer : DEFAULT_SETTINGS.launcherRenderer
+                launcherRenderer: ['dx11', 'vulkan'].includes(saved.launcherRenderer) ? saved.launcherRenderer : DEFAULT_SETTINGS.launcherRenderer,
+                launcherCustomArgs: typeof saved.launcherCustomArgs === 'string' ? saved.launcherCustomArgs.slice(0, 500) : '',
+                launchProfiles: Array.isArray(saved.launchProfiles) ? saved.launchProfiles.slice(0, 20).filter(profile =>
+                    profile && typeof profile === 'object' && typeof profile.id === 'string' &&
+                    typeof profile.name === 'string' && profile.name.trim().length > 0
+                ).map(profile => ({
+                    id: profile.id.slice(0, 64),
+                    name: profile.name.trim().slice(0, 32),
+                    displayMode: ['default', 'windowed', 'borderless', 'fullscreen'].includes(profile.displayMode) ? profile.displayMode : 'default',
+                    resolution: ['default', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160'].includes(profile.resolution) ? profile.resolution : 'default',
+                    refreshRate: ['default', '60', '75', '90', '120', '144', '165', '240'].includes(String(profile.refreshRate)) ? String(profile.refreshRate) : 'default',
+                    renderer: ['dx11', 'vulkan'].includes(profile.renderer) ? profile.renderer : 'dx11',
+                    customArgs: typeof profile.customArgs === 'string' ? profile.customArgs.slice(0, 500) : ''
+                })) : [],
+                activeLaunchProfile: typeof saved.activeLaunchProfile === 'string' ? saved.activeLaunchProfile.slice(0, 64) : ''
             };
+            if (appSettings.launchProfiles.length && !appSettings.launchProfiles.some(profile => profile.id === appSettings.activeLaunchProfile)) {
+                appSettings.activeLaunchProfile = appSettings.launchProfiles[0].id;
+            }
         }
     } catch (error) { console.warn('Не удалось прочитать настройки:', error); }
     applySettings();
@@ -1359,6 +1377,7 @@ function applySettings() {
     if ($('launcherResolution')) $('launcherResolution').value = appSettings.launcherResolution;
     if ($('launcherRefreshRate')) $('launcherRefreshRate').value = appSettings.launcherRefreshRate;
     if ($('launcherRenderer')) $('launcherRenderer').value = appSettings.launcherRenderer;
+    if ($('launcherCustomArgs')) $('launcherCustomArgs').value = appSettings.launcherCustomArgs;
 }
 function loadSettings() {
     applySettings();
@@ -1389,6 +1408,103 @@ bindLauncherSetting('launcherDisplayMode', 'launcherDisplayMode');
 bindLauncherSetting('launcherResolution', 'launcherResolution');
 bindLauncherSetting('launcherRefreshRate', 'launcherRefreshRate');
 bindLauncherSetting('launcherRenderer', 'launcherRenderer');
+$('launcherCustomArgs')?.addEventListener('change', event => {
+    appSettings.launcherCustomArgs = event.target.value.slice(0, 500);
+    saveSettings();
+    setText('launcherSettingsStatus', 'Параметры сохранены. Они будут применены при следующем запуске Dota 2.');
+});
+function currentLaunchConfig() {
+    return {
+        displayMode: appSettings.launcherDisplayMode,
+        resolution: appSettings.launcherResolution,
+        refreshRate: appSettings.launcherRefreshRate,
+        renderer: appSettings.launcherRenderer,
+        customArgs: appSettings.launcherCustomArgs
+    };
+}
+function applyLaunchConfig(profile) {
+    appSettings.launcherDisplayMode = profile.displayMode;
+    appSettings.launcherResolution = profile.resolution;
+    appSettings.launcherRefreshRate = profile.refreshRate;
+    appSettings.launcherRenderer = profile.renderer;
+    appSettings.launcherCustomArgs = profile.customArgs;
+    applySettings();
+}
+function renderLaunchProfiles() {
+    const select = $('launchProfileSelect');
+    if (!select) return;
+    select.replaceChildren();
+    appSettings.launchProfiles.forEach(profile => {
+        const option = document.createElement('option');
+        option.value = profile.id;
+        option.textContent = profile.name;
+        select.append(option);
+    });
+    select.value = appSettings.activeLaunchProfile;
+    const active = appSettings.launchProfiles.find(profile => profile.id === appSettings.activeLaunchProfile);
+    if ($('launchProfileName')) $('launchProfileName').value = active?.name || '';
+    if ($('deleteLaunchProfile')) $('deleteLaunchProfile').disabled = !active;
+    if ($('saveLaunchProfile')) $('saveLaunchProfile').disabled = !active;
+}
+function createLaunchProfile() {
+    if (appSettings.launchProfiles.length >= 20) {
+        setText('launchProfilesStatus', 'Можно создать не более 20 профилей.', true);
+        return;
+    }
+    const name = ($('launchProfileName')?.value || '').trim().slice(0, 32) || 'Новый профиль';
+    const id = 'profile-' + Date.now().toString(36);
+    const profile = { id, name, ...currentLaunchConfig() };
+    appSettings.launchProfiles.push(profile);
+    appSettings.activeLaunchProfile = id;
+    saveSettings();
+    renderLaunchProfiles();
+    setText('launchProfilesStatus', 'Профиль создан. Нажми «Сохранить профиль», чтобы записать изменения после настройки.');
+}
+$('createLaunchProfile')?.addEventListener('click', createLaunchProfile);
+$('saveLaunchProfile')?.addEventListener('click', () => {
+    const profile = appSettings.launchProfiles.find(item => item.id === appSettings.activeLaunchProfile);
+    if (!profile) { createLaunchProfile(); return; }
+    profile.name = (($('launchProfileName')?.value || '').trim() || profile.name).slice(0, 32);
+    Object.assign(profile, currentLaunchConfig());
+    saveSettings();
+    renderLaunchProfiles();
+    setText('launchProfilesStatus', 'Профиль «' + profile.name + '» сохранён.');
+});
+$('launchProfileSelect')?.addEventListener('change', event => {
+    const profile = appSettings.launchProfiles.find(item => item.id === event.target.value);
+    if (!profile) return;
+    appSettings.activeLaunchProfile = profile.id;
+    applyLaunchConfig(profile);
+    saveSettings();
+    renderLaunchProfiles();
+    setText('launchProfilesStatus', 'Применён профиль «' + profile.name + '».');
+});
+$('deleteLaunchProfile')?.addEventListener('click', () => {
+    const index = appSettings.launchProfiles.findIndex(item => item.id === appSettings.activeLaunchProfile);
+    if (index < 0) return;
+    const removed = appSettings.launchProfiles.splice(index, 1)[0];
+    const next = appSettings.launchProfiles[0];
+    appSettings.activeLaunchProfile = next?.id || '';
+    if (next) applyLaunchConfig(next);
+    saveSettings();
+    renderLaunchProfiles();
+    setText('launchProfilesStatus', next ? 'Профиль «' + removed.name + '» удалён. Применён «' + next.name + '».' : 'Профиль удалён. Текущие параметры оставлены без изменений.');
+});
+$('resetLaunchProfile')?.addEventListener('click', () => {
+    const defaults = { displayMode: 'default', resolution: 'default', refreshRate: 'default', renderer: 'dx11', customArgs: '' };
+    Object.assign(appSettings, {
+        launcherDisplayMode: defaults.displayMode, launcherResolution: defaults.resolution,
+        launcherRefreshRate: defaults.refreshRate, launcherRenderer: defaults.renderer,
+        launcherCustomArgs: defaults.customArgs
+    });
+    applySettings();
+    const profile = appSettings.launchProfiles.find(item => item.id === appSettings.activeLaunchProfile);
+    if (profile) Object.assign(profile, defaults);
+    saveSettings();
+    renderLaunchProfiles();
+    setText('launchProfilesStatus', 'Параметры выбранного профиля сброшены к стандартным.');
+});
+renderLaunchProfiles();
 $('resetSettings')?.addEventListener('click', () => {
     appSettings = { ...DEFAULT_SETTINGS };
     applySettings();
