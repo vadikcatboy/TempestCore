@@ -28,7 +28,10 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
         const targetIndex = navigationPages.indexOf(target);
         const direction = targetIndex >= currentIndex ? 1 : -1;
         const duration = 360;
-        const distance = Math.ceil(current.getBoundingClientRect().width + 32);
+        const pageWidth = current.getBoundingClientRect().width;
+        const outgoingDistance = Math.ceil(pageWidth + 32);
+        // Keep the incoming page close to the viewport edge instead of starting a full page-width away.
+        const incomingDistance = Math.max(80, Math.round(pageWidth * 0.24));
         const easing = 'cubic-bezier(.65, 0, .35, 1)';
         // Only the in-app accessibility setting disables page transitions.
         // OS-level reduced-motion preferences must not silently disable the requested UI animation.
@@ -43,7 +46,7 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
             if (!reduceMotion) {
                 // First move the current page completely out. The next page remains display:none.
                 const outgoing = current.animate(
-                    [{ transform: 'translateX(0)' }, { transform: `translateX(${-direction * distance}px)` }],
+                    [{ transform: 'translateX(0)' }, { transform: `translateX(${-direction * outgoingDistance}px)` }],
                     { duration, easing, fill: 'forwards' }
                 );
                 await outgoing.finished;
@@ -57,7 +60,7 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
             if (!reduceMotion) {
                 // The incoming page starts off-screen and moves into the now-empty content area.
                 const incoming = target.animate(
-                    [{ transform: `translateX(${direction * distance}px)` }, { transform: 'translateX(0)' }],
+                    [{ transform: `translateX(${direction * incomingDistance}px)` }, { transform: 'translateX(0)' }],
                     { duration, easing, fill: 'both' }
                 );
                 await incoming.finished;
