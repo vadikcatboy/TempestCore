@@ -23,6 +23,8 @@ nav a.active { border-bottom: 2px solid #a6a6d8; padding-bottom: 6px; }
 .panel-heading h2 { font-size: 17px; }
 .tag { color: #aaaac1; background: #30303b; border: 1px solid #444453; border-radius: 5px; padding: 5px 9px; font-size: 10px; letter-spacing: 1px; white-space: nowrap; }
 .monitor-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; }
+.monitor-grid.monitor-hidden { grid-template-columns: minmax(0, 1fr); }
+.monitor-grid.monitor-hidden .match-panel { width: 100%; }
 .match-panel, .system-panel { min-height: 225px; }
 .empty-state { min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .empty-icon { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 10px; background: #343442; border: 1px solid #505064; border-radius: 10px; font-weight: bold; font-size: 20px; }
