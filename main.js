@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron');
 const si = require('systeminformation');
 const fs = require('fs');
 const path = require('path');
@@ -11,6 +11,9 @@ const { execFile, spawn } = require('child_process');
 const { fileURLToPath } = require('url');
 const zlib = require('zlib');
 const { createSkinStudio } = require('./skin-studio');
+
+// This app uses an in-window navigation UI, not a native Electron menu.
+Menu.setApplicationMenu(null);
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.quit();
@@ -144,6 +147,8 @@ function createWindow() {
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false }
     });
     const win = mainWindow;
+    // Remove the native Windows menu bar entirely; autoHideMenuBar alone still reveals it on Alt.
+    win.removeMenu();
     win.webContents.on('will-navigate', (event, url) => {
         try { const u = new URL(url); if (u.protocol !== 'file:' || path.resolve(fileURLToPath(u)).toLowerCase() !== INDEX_PATH.toLowerCase()) event.preventDefault(); }
         catch { event.preventDefault(); }
