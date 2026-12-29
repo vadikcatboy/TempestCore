@@ -1334,10 +1334,9 @@ document.addEventListener('input', event => {
 document.addEventListener('pointerout', event => {
     if (!(event.target instanceof Element)) return;
     const widget = event.target.closest(INTERACTIVE_WIDGET_SELECTOR);
-    if (widget && (!event.relatedTarget || !widget.contains(event.relatedTarget))) {
-        widget.style.removeProperty('--tc-pointer-x');
-        widget.style.removeProperty('--tc-pointer-y');
-    }
+    // Keep the last pointer coordinates: CSS fades the light at its current
+    // position on :hover exit. Removing these variables resets it to the center.
+    // The next pointermove updates the coordinates when the widget is entered again.
 });
 
 // INITIALIZATION
