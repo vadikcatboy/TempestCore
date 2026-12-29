@@ -967,8 +967,8 @@ function createSkinCard(mod) {
         image.loading = 'lazy';
         image.decoding = 'async';
         image.referrerPolicy = 'no-referrer';
+        media.appendChild(image);
         setSkinPreview(image, preview, previewFallback);
-        if (image.isConnected || image.parentNode === null) media.appendChild(image);
     } else {
         media.appendChild(skinElement('div', 'skin-preview-fallback', 'D2'));
     }
