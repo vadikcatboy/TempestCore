@@ -1299,24 +1299,49 @@ const INTERACTIVE_WIDGET_SELECTOR = [
 ].join(',');
 let pointerFrame = 0;
 let pendingPointer = null;
+
+function animatePointerGlow() {
+    pointerFrame = 0;
+    if (!pendingPointer || document.body.classList.contains('interactive-effects-off')) return;
+
+    const { element, x, y } = pendingPointer;
+    const currentX = Number.parseFloat(element.style.getPropertyValue('--tc-pointer-x'));
+    const currentY = Number.parseFloat(element.style.getPropertyValue('--tc-pointer-y'));
+    const startX = Number.isFinite(currentX) ? currentX : x;
+    const startY = Number.isFinite(currentY) ? currentY : y;
+    const nextX = startX + (x - startX) * 0.24;
+    const nextY = startY + (y - startY) * 0.24;
+
+    element.style.setProperty('--tc-pointer-x', nextX + 'px');
+    element.style.setProperty('--tc-pointer-y', nextY + 'px');
+
+    if (Math.abs(x - nextX) > 0.5 || Math.abs(y - nextY) > 0.5) {
+        pointerFrame = requestAnimationFrame(animatePointerGlow);
+    } else {
+        element.style.setProperty('--tc-pointer-x', x + 'px');
+        element.style.setProperty('--tc-pointer-y', y + 'px');
+    }
+}
+
 document.addEventListener('pointermove', event => {
     if (document.body.classList.contains('interactive-effects-off') || event.pointerType === 'touch') return;
     const target = event.target instanceof Element ? event.target.closest(INTERACTIVE_WIDGET_SELECTOR) : null;
     if (!target) return;
     target.classList.add('tc-pointer-widget');
     const rect = target.getBoundingClientRect();
-    pendingPointer = {
-        element: target,
-        x: Math.max(0, Math.min(rect.width, event.clientX - rect.left)),
-        y: Math.max(0, Math.min(rect.height, event.clientY - rect.top))
-    };
-    if (pointerFrame) return;
-    pointerFrame = requestAnimationFrame(() => {
-        pointerFrame = 0;
-        if (!pendingPointer || document.body.classList.contains('interactive-effects-off')) return;
-        pendingPointer.element.style.setProperty('--tc-pointer-x', pendingPointer.x + 'px');
-        pendingPointer.element.style.setProperty('--tc-pointer-y', pendingPointer.y + 'px');
-    });
+    const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+
+    if (!pendingPointer || pendingPointer.element !== target) {
+        pendingPointer = { element: target, x, y };
+        target.style.setProperty('--tc-pointer-x', x + 'px');
+        target.style.setProperty('--tc-pointer-y', y + 'px');
+        return;
+    }
+
+    pendingPointer.x = x;
+    pendingPointer.y = y;
+    if (!pointerFrame) pointerFrame = requestAnimationFrame(animatePointerGlow);
 });
 // Keep the filled portion of native range sliders in sync with their value.
 function updateRangeProgress(input) {
