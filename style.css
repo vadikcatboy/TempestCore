@@ -2141,11 +2141,17 @@ body[data-style="glass"] .system-panel .stat.tc-pointer-widget:hover {
 }
 
 
-/* Frameless native window controls and draggable top bar. */
+/* Frameless native window controls. Only the logo is a draggable region:
+   keeping the rest of the header non-draggable prevents Electron from
+   treating navigation links and window buttons as title-bar space. */
 .top-panel {
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
   user-select: none;
   padding-right: 10px;
+}
+.top-panel .logo {
+  -webkit-app-region: drag;
+  cursor: move;
 }
 .top-panel nav,
 .window-controls,
