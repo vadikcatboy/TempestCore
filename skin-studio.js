@@ -15,9 +15,9 @@ const DATA_HOSTS = new Set(['raw.githubusercontent.com', 'cdn.jsdelivr.net']);
 const DOWNLOAD_HOSTS = new Set(['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
 const PREVIEW_BASE = 'https://cdn.jsdelivr.net/gh/h6rd/Dota2PornFxWeb@mirror/assets/previews';
 const MAX_JSON_BYTES = 8 * 1024 * 1024;
-const MAX_ARCHIVE_BYTES = 512 * 1024 * 1024;
-const MAX_TOTAL_UNCOMPRESSED = 1024 * 1024 * 1024;
-const MAX_SINGLE_VPK_BYTES = 512 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
+const MAX_TOTAL_UNCOMPRESSED = 384 * 1024 * 1024;
+const MAX_SINGLE_VPK_BYTES = 256 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 20000;
 const SKIN_SLOT_START = 68;
 const SKIN_SLOT_END = 99;
@@ -465,7 +465,7 @@ function createSkinStudio(deps) {
         const commentLength = buffer.readUInt16LE(eocd + 20);
         if (diskNumber !== 0 || centralDisk !== 0 || diskEntries !== totalEntries ||
             totalEntries > MAX_ZIP_ENTRIES || centralSize === 0xffffffff || centralOffset === 0xffffffff ||
-            eocd + 22 + commentLength > buffer.length || centralOffset + centralSize > eocd) {
+            eocd + 22 + commentLength !== buffer.length || centralOffset + centralSize > eocd) {
             throw new Error('ZIP-архив многотомный, ZIP64 или повреждён.');
         }
         const entries = [];
@@ -558,6 +558,14 @@ function createSkinStudio(deps) {
         return output;
     }
 
+    function isValidVpkDirectory(buffer) {
+        if (!Buffer.isBuffer(buffer) || buffer.length < 12 || buffer.readUInt32LE(0) !== 0x55aa1234) return false;
+        const version = buffer.readUInt32LE(4);
+        const treeSize = buffer.readUInt32LE(8);
+        const headerSize = version === 1 ? 12 : version === 2 ? 28 : 0;
+        return headerSize > 0 && buffer.length >= headerSize && treeSize <= buffer.length - headerSize;
+    }
+
     function readVpkFiles(archiveBuffer) {
         const entries = parseZip(archiveBuffer);
         const candidates = entries.filter(entry => !entry.isDirectory && /\.vpk$/i.test(entry.name));
@@ -570,7 +578,7 @@ function createSkinStudio(deps) {
         });
         const directoryEntries = extracted.filter(file => /_dir\.vpk$/i.test(file.baseName));
         if (extracted.length === 1 && directoryEntries.length === 0) {
-            if (extracted[0].data.readUInt32LE(0) !== 0x55aa1234) {
+            if (!isValidVpkDirectory(extracted[0].data)) {
                 throw new Error('Архив содержит файл .vpk с неизвестным форматом.');
             }
             return [{ fileName: 'dir', data: extracted[0].data }];
@@ -580,7 +588,7 @@ function createSkinStudio(deps) {
         }
         const dirFile = directoryEntries[0];
         const match = dirFile.baseName.match(/^(pak\d{2})_dir\.vpk$/i);
-        if (!match || dirFile.data.readUInt32LE(0) !== 0x55aa1234) {
+        if (!match || !isValidVpkDirectory(dirFile.data)) {
             throw new Error('Файл *_dir.vpk не прошёл проверку формата VPK.');
         }
         const prefix = match[1].toLowerCase();
@@ -672,6 +680,9 @@ function createSkinStudio(deps) {
                 };
             }
 
+            await assertDotaCanBeModified();
+            await assertSafeInstallDirectory(target);
+            if (getActiveDotaLanguage() !== language) throw new Error('Язык Dota 2 изменился во время загрузки. Установка отменена.');
             const slot = await findAvailableSlot(target, registry);
             const tx = crypto.randomUUID();
             staging = path.join(target, '.tempest-skin-staging-' + tx);
@@ -956,11 +967,26 @@ function createSkinStudio(deps) {
                 const journalPath = path.join(transactionDirectory, fileName);
                 try {
                     const journal = JSON.parse(await fs.promises.readFile(journalPath, 'utf8'));
+                    const transactionId = path.basename(journalPath, '.json');
                     if (!isPlainObject(journal) || !['install', 'remove'].includes(journal.operation) ||
-                        typeof journal.targetDirectory !== 'string' || !Array.isArray(journal.files)) throw new Error('Повреждён журнал Skin Studio.');
+                        typeof journal.targetDirectory !== 'string' || !Array.isArray(journal.files) ||
+                        !/^[a-f0-9-]{36}$/i.test(transactionId) || journal.id !== transactionId || journal.files.length > 128) {
+                        throw new Error('Повреждён журнал Skin Studio.');
+                    }
                     const expected = getActiveDotaLanguage() === 'russian' ? resolveInstallDirectory('russian') : null;
                     if (!expected || path.resolve(journal.targetDirectory).toLowerCase() !== path.resolve(expected).toLowerCase()) {
                         throw new Error('Путь журнала Skin Studio не совпадает с папкой игры.');
+                    }
+                    const expectedStaging = path.join(expected, '.tempest-skin-staging-' + transactionId);
+                    const expectedRollback = path.join(expected, '.tempest-skin-remove-' + transactionId);
+                    if (journal.operation === 'install' && path.resolve(expectedStaging).toLowerCase() !== expectedStaging.toLowerCase()) {
+                        throw new Error('Путь staging в журнале Skin Studio недопустим.');
+                    }
+                    if (journal.operation === 'remove' && path.resolve(expectedRollback).toLowerCase() !== expectedRollback.toLowerCase()) {
+                        throw new Error('Путь rollback в журнале Skin Studio недопустим.');
+                    }
+                    if (journal.rollbackDirectory && path.resolve(journal.rollbackDirectory).toLowerCase() !== expectedRollback.toLowerCase()) {
+                        throw new Error('Путь rollback в журнале Skin Studio недопустим.');
                     }
                     const currentRegistry = await readRegistry();
                     const installedRecord = typeof journal.modId === 'string' ? currentRegistry.mods[journal.modId] : null;
@@ -1003,7 +1029,7 @@ function createSkinStudio(deps) {
                             if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak(?:6[89]|[7-9]\d)_(?:dir|\d{3})\.vpk$/i.test(file.fileName)) {
                                 throw new Error('Имя файла в журнале Skin Studio недопустимо.');
                             }
-                            const backupPath = path.join(journal.rollbackDirectory, file.fileName);
+                            const backupPath = path.join(expectedRollback, file.fileName);
                             try {
                                 await fs.promises.lstat(backupPath);
                                 const finalPath = path.join(expected, file.fileName);
@@ -1018,7 +1044,7 @@ function createSkinStudio(deps) {
                                 if (error.code !== 'ENOENT') throw error;
                             }
                         }
-                        await fs.promises.rm(journal.rollbackDirectory, { recursive: true, force: true });
+                        await fs.promises.rm(expectedRollback, { recursive: true, force: true });
                     }
                     await fs.promises.rm(journal.stagingDirectory || '', { recursive: true, force: true }).catch(() => {});
                     await fs.promises.rm(journalPath, { force: true });
