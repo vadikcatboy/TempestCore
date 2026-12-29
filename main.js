@@ -9,6 +9,8 @@ const { Transform, Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 const { execFile, spawn } = require('child_process');
 const { fileURLToPath } = require('url');
+const zlib = require('zlib');
+const { createSkinStudio } = require('./skin-studio');
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.quit();
@@ -154,7 +156,7 @@ function createWindow() {
     win.webContents.session.webRequest.onHeadersReceived((details, callback) => {
         const headers = { ...details.responseHeaders };
         if (details.url.startsWith('file://')) headers['Content-Security-Policy'] = [[
-            "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
+            "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: https://cdn.jsdelivr.net",
             "font-src 'self' data:", "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'none'", "frame-src 'none'"
         ].join('; ')];
         callback({ responseHeaders: headers });
@@ -1653,6 +1655,20 @@ if(gotSingleInstanceLock){
         if (!discovery.success) console.warn('Dota 2 не обнаружена до recovery:', discovery.message);
         try { await recoverTransactions(); }
         catch (error) { console.error('Recovery отложен из-за ошибки:', error); }
+        const skinStudio = createSkinStudio({
+            fs, path, crypto, zlib, userData: USER_DATA,
+            registerIpcHandler, fetchWithRedirects, readResponseLimited,
+            activePackageOperations,
+            getDotaPath: () => dotaPath,
+            findDotaInstallation,
+            getActiveDotaLanguage,
+            resolveInstallDirectory,
+            assertDotaCanBeModified,
+            assertSafeInstallDirectory,
+            openPath: target => shell.openPath(target)
+        });
+        try { await skinStudio.recover(); }
+        catch (error) { console.error('Восстановление Skin Studio отложено:', error); }
         createWindow();
     }).catch(error => { console.error('Ошибка инициализации TempestCore:', error); app.quit(); });
     app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
