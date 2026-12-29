@@ -1645,74 +1645,244 @@ registerIpcHandler('package:remove', async (_event, id) => {
     finally { if (acquired) activePackageOperations.delete(id); }
 });
 
+
+function buildDotaGameLaunchArgs(config) {
+    const modes = new Set(['default', 'windowed', 'borderless', 'fullscreen']);
+    const resolutions = new Set(['default', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160']);
+    const rates = new Set(['default', '60', '75', '90', '120', '144', '165', '240']);
+    const renderers = new Set(['dx11', 'vulkan']);
+    const mode = config.displayMode ?? 'default';
+    const resolution = config.resolution ?? 'default';
+    const rate = String(config.refreshRate ?? 'default');
+    const renderer = config.renderer ?? 'dx11';
+    if (!modes.has(mode) || !resolutions.has(resolution) || !rates.has(rate) || !renderers.has(renderer)) {
+        throw new Error('Некорректные параметры запуска. Проверь настройки лаунчера.');
+    }
+    const args = [];
+    if (mode === 'windowed') args.push('-windowed');
+    if (mode === 'borderless') args.push('-windowed', '-noborder');
+    if (mode === 'fullscreen') args.push('-fullscreen');
+    if (resolution !== 'default') { const [w, h] = resolution.split('x').map(Number); args.push('-w', String(w), '-h', String(h)); }
+    if (rate !== 'default') args.push('-refresh', rate);
+    args.push(renderer === 'vulkan' ? '-vulkan' : '-dx11');
+    const text = typeof config.customArgs === 'string' ? config.customArgs : '';
+    if (text.length > 500 || /[;"'\\\\&|<>\x00-\x1f]/.test(text)) throw new Error('Дополнительные параметры содержат недопустимые символы или превышают лимит 500 символов.');
+    const tokens = text.trim() ? text.trim().split(/\s+/) : [];
+    const allowed = new Set(['-novid', '-console', '-high', '-nojoy', '-nohltv', '-preload', '-vconsole']);
+    const seen = new Set();
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        if (allowed.has(token) && !seen.has(token)) { seen.add(token); args.push(token); continue; }
+        if (token === '+fps_max' && i + 1 < tokens.length && /^\d{1,4}$/.test(tokens[i + 1])) {
+            const limit = Number(tokens[i + 1]);
+            if (limit <= 1000 && !seen.has(token)) { seen.add(token); args.push(token, String(limit)); i++; continue; }
+        }
+        throw new Error('Недопустимый дополнительный параметр: ' + token + '. Проверь список разрешённых параметров в настройках.');
+    }
+    if (args.length > 24) throw new Error('Слишком много параметров запуска.');
+    return args;
+}
 registerIpcHandler('dota:launch', async (_event, options = {}) => {
     if (!dotaPath) { const found = await findDotaInstallation(); if (!found.success) return found; }
     const exe = steamPath && path.join(steamPath, 'steam.exe');
     if (!exe || !fs.existsSync(exe)) return { success: false, message: 'Не удалось определить Steam для найденной игры.' };
-
     const config = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
-    const displayModes = new Set(['default', 'windowed', 'borderless', 'fullscreen']);
-    const resolutions = new Set(['default', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160']);
-    const refreshRates = new Set(['default', '60', '75', '90', '120', '144', '165', '240']);
-    const renderers = new Set(['dx11', 'vulkan']);
-    const displayMode = config.displayMode ?? 'default';
-    const resolution = config.resolution ?? 'default';
-    const refreshRate = String(config.refreshRate ?? 'default');
-    const renderer = config.renderer ?? 'dx11';
-
-    if (!displayModes.has(displayMode) || !resolutions.has(resolution) ||
-        !refreshRates.has(refreshRate) || !renderers.has(renderer)) {
-        return { success: false, message: 'Некорректные параметры запуска. Проверь настройки лаунчера.' };
-    }
-
-    const args = ['-applaunch', '570'];
-    if (displayMode === 'windowed') args.push('-windowed');
-    if (displayMode === 'borderless') args.push('-windowed', '-noborder');
-    if (displayMode === 'fullscreen') args.push('-fullscreen');
-    if (resolution !== 'default') {
-        const [width, height] = resolution.split('x').map(Number);
-        args.push('-w', String(width), '-h', String(height));
-    }
-    if (refreshRate !== 'default') args.push('-refresh', refreshRate);
-    args.push(renderer === 'vulkan' ? '-vulkan' : '-dx11');
-
-    const customArgsText = typeof config.customArgs === 'string' ? config.customArgs : '';
-    if (customArgsText.length > 500 || /[;"'\\\\&|<>\x00-\x1f]/.test(customArgsText)) {
-        return { success: false, message: 'Дополнительные параметры содержат недопустимые символы или превышают лимит 500 символов.' };
-    }
-    const customTokens = customArgsText.trim() ? customArgsText.trim().split(/\s+/) : [];
-    const allowedFlags = new Set(['-novid', '-console', '-high', '-nojoy', '-nohltv', '-preload', '-vconsole']);
-    const seenFlags = new Set();
-    for (let index = 0; index < customTokens.length; index += 1) {
-        const token = customTokens[index];
-        if (allowedFlags.has(token) && !seenFlags.has(token)) {
-            seenFlags.add(token);
-            args.push(token);
-            continue;
-        }
-        if (token === '+fps_max' && index + 1 < customTokens.length && /^\d{1,4}$/.test(customTokens[index + 1])) {
-            const fpsLimit = Number(customTokens[index + 1]);
-            if (fpsLimit <= 1000 && !seenFlags.has(token)) {
-                seenFlags.add(token);
-                args.push(token, String(fpsLimit));
-                index += 1;
-                continue;
-            }
-        }
-        return { success: false, message: 'Недопустимый дополнительный параметр: ' + token + '. Проверь список разрешённых параметров в настройках.' };
-    }
-    if (args.length > 24) return { success: false, message: 'Слишком много параметров запуска.' };
-
+    const mode = config.applyMode === 'steam' ? 'steam' : 'temporary';
     try {
+        const gameArgs = buildDotaGameLaunchArgs(config);
+        if (mode === 'steam') await applyPersistentSteamLaunchOptions(gameArgs.join(' '));
+        else await restorePersistentSteamLaunchOptions();
+        const args = ['-applaunch', '570', ...(mode === 'temporary' ? gameArgs : [])];
         const child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true });
         child.once('error', error => console.error('Ошибка запуска Steam:', error));
         child.unref();
-        return { success: true, message: 'Команда запуска Dota 2 отправлена Steam с выбранными параметрами.' };
+        return {
+            success: true,
+            message: mode === 'steam'
+                ? 'Параметры записаны в Steam. Запускается Steam с обновлёнными настройками Dota 2.'
+                : 'Dota 2 запускается с параметрами TempestCore. Настройки запуска Steam восстановлены.'
+        };
     } catch (error) {
-        console.error('Ошибка запуска Dota 2:', error);
-        return { success: false, message: 'Не удалось отправить команду запуска Dota 2 в Steam.' };
+        console.error('Ошибка подготовки запуска Dota 2:', error);
+        return { success: false, message: error.message || 'Не удалось подготовить запуск Dota 2.' };
     }
 });
+
+
+function tokenizeVdf(source) {
+    const tokens = [];
+    let i = 0;
+    while (i < source.length) {
+        if (/\s/.test(source[i])) { i++; continue; }
+        if (source[i] === '/' && source[i + 1] === '/') { while (i < source.length && source[i] !== '\n') i++; continue; }
+        if (source[i] === '{' || source[i] === '}') { tokens.push({ type: source[i] === '{' ? 'open' : 'close', start: i, end: i + 1 }); i++; continue; }
+        if (source[i] === '"') {
+            const start = i++; let value = ''; let closed = false;
+            while (i < source.length) {
+                const ch = source[i++];
+                if (ch === '\\' && i < source.length) value += source[i++];
+                else if (ch === '"') { closed = true; break; }
+                else value += ch;
+            }
+            if (!closed) throw new Error('В localconfig.vdf обнаружена незакрытая строка.');
+            tokens.push({ type: 'string', value, start, end: i }); continue;
+        }
+        const start = i;
+        while (i < source.length && !/[\s{}]/.test(source[i])) i++;
+        tokens.push({ type: 'string', value: source.slice(start, i), start, end: i });
+    }
+    return tokens;
+}
+function findVdfNode(tokens, parts) {
+    const pairs = new Map(), stack = [];
+    for (let i = 0; i < tokens.length; i++) {
+        if (tokens[i].type === 'open') stack.push(i);
+        else if (tokens[i].type === 'close') { const open = stack.pop(); if (open !== undefined) pairs.set(open, i); }
+    }
+    function scan(start, end, depth) {
+        for (let i = start; i + 1 < end;) {
+            const key = tokens[i], value = tokens[i + 1];
+            if (key.type !== 'string') { i++; continue; }
+            if (key.value.toLowerCase() === parts[depth].toLowerCase()) {
+                if (depth === parts.length - 1) {
+                    if (value.type === 'string') return { kind: 'value', token: value };
+                    if (value.type === 'open' && pairs.has(i + 1)) return { kind: 'object', open: i + 1, close: pairs.get(i + 1) };
+                } else if (value.type === 'open' && pairs.has(i + 1)) {
+                    const found = scan(i + 2, pairs.get(i + 1), depth + 1);
+                    if (found) return found;
+                    i = pairs.get(i + 1) + 1; continue;
+                }
+            }
+            i = value.type === 'open' && pairs.has(i + 1) ? pairs.get(i + 1) + 1 : i + 2;
+        }
+        return null;
+    }
+    return parts.length ? scan(0, tokens.length, 0) : null;
+}
+const DOTA_LAUNCH_OPTIONS_PATH = ['UserLocalConfigStore', 'Software', 'Valve', 'Steam', 'apps', '570'];
+function getSteamLaunchOptionsFromVdf(source) {
+    const node = findVdfNode(tokenizeVdf(source), [...DOTA_LAUNCH_OPTIONS_PATH, 'LaunchOptions']);
+    return node?.kind === 'value' ? node.token.value : '';
+}
+function setSteamLaunchOptionsInVdf(source, value) {
+    const tokens = tokenizeVdf(source);
+    const escaped = String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const app = findVdfNode(tokens, DOTA_LAUNCH_OPTIONS_PATH);
+    if (app?.kind === 'object') {
+        const existing = findVdfNode(tokens, [...DOTA_LAUNCH_OPTIONS_PATH, 'LaunchOptions']);
+        if (existing?.kind === 'value') {
+            const t = existing.token;
+            return source.slice(0, t.start) + '"' + escaped + '"' + source.slice(t.end);
+        }
+        const close = tokens[app.close];
+        return source.slice(0, close.start) + '\n\t\t\t\t"LaunchOptions" "' + escaped + '"\n\t\t\t' + source.slice(close.start);
+    }
+    const apps = findVdfNode(tokens, [...DOTA_LAUNCH_OPTIONS_PATH.slice(0, -1), 'apps']);
+    if (apps?.kind !== 'object') throw new Error('В localconfig.vdf не найдена секция Steam → apps. Файл не изменён.');
+    const close = tokens[apps.close];
+    return source.slice(0, close.start) + '\n\t\t\t"570"\n\t\t\t{\n\t\t\t\t"LaunchOptions" "' + escaped + '"\n\t\t\t}\n\t\t' + source.slice(close.start);
+}
+function getSteamLaunchStatePath() {
+    if (!USER_DATA) throw new Error('Хранилище TempestCore ещё не инициализировано.');
+    return path.join(USER_DATA, 'steam-launch-options-570.json');
+}
+async function isSteamClientRunning() {
+    if (process.platform !== 'win32') throw new Error('Изменение параметров Steam поддерживается только в Windows.');
+    const { stdout } = await execFilePromise('tasklist.exe', ['/FI', 'IMAGENAME eq steam.exe', '/FO', 'CSV', '/NH'], { timeout: 5000 });
+    return /"steam\.exe"/i.test(stdout);
+}
+async function resolveSteamLocalConfigPath() {
+    if (!steamPath) throw new Error('Сначала найдите установленную Dota 2.');
+    const root = path.join(steamPath, 'userdata');
+    try {
+        const login = await fs.promises.readFile(path.join(steamPath, 'config', 'loginusers.vdf'), 'utf8');
+        const users = extractVdfSection(login, 'users') || '';
+        const ids = [...users.matchAll(/"(\d{17})"\s*\{/g)].map(m => m[1]);
+        for (const id of ids) {
+            const block = extractVdfSection(users, id);
+            if (!block || !/"MostRecent"\s+"1"/i.test(block)) continue;
+            const accountId = (BigInt(id) - STEAM_ID64_BASE).toString();
+            const candidate = path.join(root, accountId, 'config', 'localconfig.vdf');
+            if (fs.existsSync(candidate)) return candidate;
+        }
+    } catch (error) { if (error.code !== 'ENOENT') console.warn('Не удалось определить последний аккаунт Steam:', error); }
+    const candidates = [];
+    try {
+        for (const entry of await fs.promises.readdir(root, { withFileTypes: true })) {
+            if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
+            const candidate = path.join(root, entry.name, 'config', 'localconfig.vdf');
+            try { const stat = await fs.promises.stat(candidate); candidates.push({ path: candidate, mtime: stat.mtimeMs }); } catch {}
+        }
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (candidates.length === 1) return candidates[0].path;
+    if (candidates.length > 1) {
+        candidates.sort((a, b) => b.mtime - a.mtime);
+        if (candidates[0].mtime - candidates[1].mtime > 60000) return candidates[0].path;
+        throw new Error('Найдено несколько аккаунтов Steam. Не удалось надёжно определить активный аккаунт. Войди в нужный аккаунт Steam и повтори попытку.');
+    }
+    throw new Error('Не найден localconfig.vdf активного аккаунта Steam.');
+}
+async function readSteamLaunchState() {
+    try {
+        const state = JSON.parse(await fs.promises.readFile(getSteamLaunchStatePath(), 'utf8'));
+        if (!state || state.schema_version !== 1 || typeof state.configPath !== 'string' ||
+            typeof state.original !== 'string' || typeof state.lastApplied !== 'string') {
+            throw new Error('Резервная копия параметров Steam повреждена. Изменение отменено.');
+        }
+        return state;
+    } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+async function writeTextAtomic(filePath, content) {
+    const temp = filePath + '.' + crypto.randomUUID() + '.tmp';
+    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+    try {
+        const handle = await fs.promises.open(temp, 'wx');
+        try { await handle.writeFile(content, 'utf8'); await handle.sync(); } finally { await handle.close(); }
+        await fs.promises.rename(temp, filePath);
+    } catch (error) { await fs.promises.rm(temp, { force: true }).catch(() => {}); throw error; }
+}
+async function applyPersistentSteamLaunchOptions(options) {
+    if (await isSteamClientRunning()) throw new Error('Для постоянного сохранения полностью закрой Steam через меню Steam → Выход. Затем снова нажми «Запустить игру» в TempestCore.');
+    const configPath = await resolveSteamLocalConfigPath();
+    const source = await fs.promises.readFile(configPath, 'utf8');
+    const current = getSteamLaunchOptionsFromVdf(source);
+    const previous = await readSteamLaunchState();
+    if (previous && path.resolve(previous.configPath).toLowerCase() !== path.resolve(configPath).toLowerCase()) {
+        throw new Error('Параметры ранее сохранялись для другого аккаунта Steam. Вернись в тот аккаунт, чтобы восстановить его настройки.');
+    }
+    if (previous && current !== previous.lastApplied && current !== previous.original) {
+        throw new Error('Параметры запуска Steam изменились вне TempestCore. Обновление отменено, чтобы не затереть изменения.');
+    }
+    const original = previous?.original ?? current;
+    const next = [original.trim(), options.trim()].filter(Boolean).join(' ');
+    if (next.length > 7000) throw new Error('Строка параметров запуска Steam слишком длинная.');
+    const state = { schema_version: 1, configPath, original, lastApplied: next };
+    await writeJsonAtomic(getSteamLaunchStatePath(), state);
+    try { await writeTextAtomic(configPath, setSteamLaunchOptionsInVdf(source, next)); }
+    catch (error) {
+        if (previous) await writeJsonAtomic(getSteamLaunchStatePath(), previous).catch(() => {});
+        else await fs.promises.rm(getSteamLaunchStatePath(), { force: true }).catch(() => {});
+        throw error;
+    }
+}
+async function restorePersistentSteamLaunchOptions() {
+    const state = await readSteamLaunchState();
+    if (!state) return;
+    if (await isSteamClientRunning()) throw new Error('В Steam сохранены параметры TempestCore. Чтобы перейти на временный режим, полностью закрой Steam через меню Steam → Выход и повтори запуск.');
+    const root = path.resolve(steamPath, 'userdata');
+    const configPath = path.resolve(state.configPath);
+    if (!isInsideDirectory(root, configPath) || path.basename(configPath).toLowerCase() !== 'localconfig.vdf') {
+        throw new Error('Путь резервной копии Steam не прошёл проверку. Файл не изменён.');
+    }
+    const source = await fs.promises.readFile(configPath, 'utf8');
+    const current = getSteamLaunchOptionsFromVdf(source);
+    if (current !== state.lastApplied && current !== state.original) {
+        throw new Error('Параметры запуска Steam изменились вне TempestCore. Восстановление отменено, чтобы не затереть изменения.');
+    }
+    if (current !== state.original) await writeTextAtomic(configPath, setSteamLaunchOptionsInVdf(source, state.original));
+    await fs.promises.rm(getSteamLaunchStatePath(), { force: true });
+}
+
 registerIpcHandler('dota:version',async()=>{if(!dotaPath){const f=await findDotaInstallation();if(!f.success)return f;}const cv=getDotaClientVersion();if(cv===null)return {success:false,message:'Не удалось прочитать ClientVersion из steam.inf.'};return {success:true,clientVersion:cv,buildId:getSteamBuildId(),language:getActiveDotaLanguage()};});
 
 if(gotSingleInstanceLock){
