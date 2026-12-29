@@ -1207,7 +1207,7 @@ $('skinInstalledList')?.addEventListener('click', async event => {
 
 // SETTINGS
 const SETTINGS_KEY = 'tempestcore.settings.v1';
-const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, monitorInterval: 2000, showMonitor: true });
+const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, monitorInterval: 2000, showMonitor: true, style: 'normal', theme: 'system' });
 let appSettings = { ...DEFAULT_SETTINGS };
 function readSettings() {
     try {
@@ -1217,7 +1217,9 @@ function readSettings() {
                 compact: saved.compact === true,
                 reducedMotion: saved.reducedMotion === true,
                 monitorInterval: [2000, 5000, 10000].includes(Number(saved.monitorInterval)) ? Number(saved.monitorInterval) : DEFAULT_SETTINGS.monitorInterval,
-                showMonitor: saved.showMonitor !== false
+                showMonitor: saved.showMonitor !== false,
+                style: ['normal', 'matte', 'glass', 'carbon', 'neon', 'contrast'].includes(saved.style) ? saved.style : DEFAULT_SETTINGS.style,
+                theme: ['system', 'dark', 'light', 'navy', 'blue', 'sky', 'darkred', 'red', 'pink'].includes(saved.theme) ? saved.theme : DEFAULT_SETTINGS.theme
             };
         }
     } catch (error) { console.warn('Не удалось прочитать настройки:', error); }
@@ -1235,6 +1237,8 @@ function saveSettings() {
 function applySettings() {
     document.body.classList.toggle('compact-ui', appSettings.compact);
     document.body.classList.toggle('reduced-motion', appSettings.reducedMotion);
+    document.body.dataset.style = appSettings.style;
+    document.body.dataset.theme = appSettings.theme;
     const monitor = document.querySelector('.system-panel');
     if (monitor) monitor.hidden = !appSettings.showMonitor;
     const monitorGrid = document.querySelector('.monitor-grid');
@@ -1245,6 +1249,8 @@ function applySettings() {
     if ($('settingReducedMotion')) $('settingReducedMotion').checked = appSettings.reducedMotion;
     if ($('settingMonitorInterval')) $('settingMonitorInterval').value = String(appSettings.monitorInterval);
     if ($('settingShowMonitor')) $('settingShowMonitor').checked = appSettings.showMonitor;
+    if ($('settingStyle')) $('settingStyle').value = appSettings.style;
+    if ($('settingTheme')) $('settingTheme').value = appSettings.theme;
 }
 function loadSettings() {
     applySettings();
@@ -1261,6 +1267,8 @@ bindSetting('settingCompact', 'compact', input => input.checked);
 bindSetting('settingReducedMotion', 'reducedMotion', input => input.checked);
 bindSetting('settingMonitorInterval', 'monitorInterval', input => Number(input.value));
 bindSetting('settingShowMonitor', 'showMonitor', input => input.checked);
+bindSetting('settingStyle', 'style', input => input.value);
+bindSetting('settingTheme', 'theme', input => input.value);
 $('resetSettings')?.addEventListener('click', () => {
     appSettings = { ...DEFAULT_SETTINGS };
     applySettings();
