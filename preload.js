@@ -30,7 +30,13 @@ const tempestAPI = Object.freeze({
     getStatisticsMatchDetails: matchId => ipcRenderer.invoke('statistics:getMatchDetails', matchId),
     getPackageStatus: packageId => ipcRenderer.invoke('package:status', validatePackageId(packageId)),
     downloadPackage: packageId => ipcRenderer.invoke('package:download', validatePackageId(packageId)),
-    removePackage: packageId => ipcRenderer.invoke('package:remove', validatePackageId(packageId))
+    removePackage: packageId => ipcRenderer.invoke('package:remove', validatePackageId(packageId)),
+    getSkinCatalog: refresh => ipcRenderer.invoke('skinStudio:getCatalog', { refresh: refresh === true }),
+    getInstalledSkinMods: () => ipcRenderer.invoke('skinStudio:getInstalled'),
+    downloadSkinMod: (modId, styleIndex) => ipcRenderer.invoke('skinStudio:download', { modId, styleIndex }),
+    installSkinMod: (modId, styleIndex) => ipcRenderer.invoke('skinStudio:install', { modId, styleIndex }),
+    removeSkinMod: modId => ipcRenderer.invoke('skinStudio:remove', { modId }),
+    openSkinDownloads: () => ipcRenderer.invoke('skinStudio:openDownloads')
 });
 
 contextBridge.exposeInMainWorld('tempest', tempestAPI);
