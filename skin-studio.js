@@ -418,7 +418,8 @@ function createSkinStudio(deps) {
             if (total !== file.size || hash.digest('hex').toLowerCase() !== file.sha256.toLowerCase()) {
                 throw new Error('Размер или SHA-256 архива не совпадает с манифестом D2PFX.');
             }
-            await fs.promises.rename(tempPath, target.filePath);
+            await fs.promises.link(tempPath, target.filePath);
+            await fs.promises.rm(tempPath, { force: true });
             return { filePath: target.filePath, fileName: path.basename(target.filePath), alreadyDownloaded: false };
         } catch (error) {
             await fs.promises.rm(tempPath, { force: true }).catch(() => {});
@@ -723,8 +724,10 @@ function createSkinStudio(deps) {
                 } catch (error) {
                     if (error.code !== 'ENOENT') throw error;
                 }
-                await fs.promises.rename(path.join(staging, file.fileName), finalPath);
+                const stagedPath = path.join(staging, file.fileName);
+                await fs.promises.link(stagedPath, finalPath);
                 movedFiles.push({ fileName: file.fileName, sha256: file.sha256 });
+                await fs.promises.rm(stagedPath, { force: true });
                 journal.files[index].moved = true;
                 await writeJsonAtomic(journalPath, journal);
             }
@@ -1014,6 +1017,7 @@ function createSkinStudio(deps) {
                     }
                     if (journal.operation === 'install') {
                         for (const file of journal.files) {
+                            if (!isPlainObject(file) || file.moved !== true) continue;
                             if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak(?:6[89]|[7-9]\d)_(?:dir|\d{3})\.vpk$/i.test(file.fileName) || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.sha256)) {
                                 throw new Error('Файл в журнале Skin Studio не прошёл проверку.');
                             }
