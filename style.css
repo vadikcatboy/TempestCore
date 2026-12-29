@@ -1979,3 +1979,30 @@ body[data-style="glass"] .system-panel .stat.tc-pointer-widget:hover {
   .launch-profile-toolbar { grid-template-columns: 1fr; }
   .launch-profile-actions { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+ 
+/* Launcher parameter application mode. */
+.launcher-apply-mode-panel .launcher-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-width: 720px;
+  margin-top: 18px;
+}
+.launcher-apply-mode-panel .launcher-setting select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  color: var(--tc-text);
+  background: color-mix(in srgb, var(--tc-app) 78%, transparent);
+  border: 1px solid var(--tc-border);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+}
+.launcher-apply-mode-panel .launcher-setting small {
+  color: var(--tc-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+#launcherApplyModeInfo { margin-top: 14px; }
