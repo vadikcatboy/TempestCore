@@ -845,8 +845,13 @@ function createSkinStudio(deps) {
             await fs.promises.mkdir(rollbackDirectory, { recursive: false });
             for (let index = 0; index < operations.length; index++) {
                 const file = operations[index];
-                await fs.promises.rename(file.currentPath, path.join(rollbackDirectory, file.fileName));
+                const backupPath = path.join(rollbackDirectory, file.fileName);
+                await fs.promises.rename(file.currentPath, backupPath);
                 moved.push(file);
+                const backupStat = await fs.promises.lstat(backupPath);
+                if (!backupStat.isFile() || backupStat.isSymbolicLink() || sha256Buffer(await fs.promises.readFile(backupPath)) !== file.sha256) {
+                    throw new Error('Файл ' + file.fileName + ' изменился во время удаления; исходник будет возвращён.');
+                }
                 journal.files[index].moved = true;
                 await writeJsonAtomic(journalPath, journal);
             }
@@ -1018,7 +1023,7 @@ function createSkinStudio(deps) {
                     if (journal.operation === 'install') {
                         for (const file of journal.files) {
                             if (!isPlainObject(file) || file.moved !== true) continue;
-                            if (!isPlainObject(file) || typeof file.fileName !== 'string' || !/^pak(?:6[89]|[7-9]\d)_(?:dir|\d{3})\.vpk$/i.test(file.fileName) || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.sha256)) {
+                            if (typeof file.fileName !== 'string' || !/^pak(?:6[89]|[7-9]\d)_(?:dir|\d{3})\.vpk$/i.test(file.fileName) || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(file.sha256)) {
                                 throw new Error('Файл в журнале Skin Studio не прошёл проверку.');
                             }
                             const finalPath = path.join(expected, file.fileName);
