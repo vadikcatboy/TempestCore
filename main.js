@@ -1816,9 +1816,7 @@ async function resolveSteamLocalConfigPath() {
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (candidates.length === 1) return candidates[0].path;
     if (candidates.length > 1) {
-        candidates.sort((a, b) => b.mtime - a.mtime);
-        if (candidates[0].mtime - candidates[1].mtime > 60000) return candidates[0].path;
-        throw new Error('Найдено несколько аккаунтов Steam. Не удалось надёжно определить активный аккаунт. Войди в нужный аккаунт Steam и повтори попытку.');
+        throw new Error('Найдено несколько аккаунтов Steam, а активный определить не удалось. Войди в нужный аккаунт Steam и повтори попытку.');
     }
     throw new Error('Не найден localconfig.vdf активного аккаунта Steam.');
 }
