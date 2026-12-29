@@ -1799,6 +1799,12 @@ body[data-style="neon"]::-webkit-scrollbar-thumb {
   line-height: 1.2;
   font-weight: 650;
 }
+
+/* Memory capacity values are longer, so keep them visually more compact. */
+.system-panel .stat > strong#ramUsage,
+.system-panel .stat > strong#vramUsage {
+  font-size: 16px;
+}
 .system-panel .stat > .progress {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -1818,4 +1824,6 @@ body[data-style="glass"] .system-panel .stat.tc-pointer-widget:hover {
 }
 @media (max-width: 600px) {
   .system-panel .stat > strong { font-size: 17px; }
+  .system-panel .stat > strong#ramUsage,
+  .system-panel .stat > strong#vramUsage { font-size: 15px; }
 }
