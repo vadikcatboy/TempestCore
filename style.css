@@ -1135,3 +1135,234 @@ body[data-theme] .empty-state p { color: var(--tc-muted); }
 body[data-theme] .dashboard-match-result.win { color: #286b42; background: #e4f3e9; border-color: #b9ddc5; }
 body[data-theme] .dashboard-match-result.loss { color: #963c46; background: #f8e8ea; border-color: #e8c1c6; }
 body[data-theme] .dashboard-match-result.unknown { color: var(--tc-muted); background: var(--tc-raised); border-color: var(--tc-border); }
+
+
+/* TEMPestCore visual profiles — layered after palette tokens so styles and themes compose. */
+body[data-style="matte"] .app {
+  background: var(--tc-app);
+  border: 1px solid var(--tc-border);
+  border-radius: 9px;
+  box-shadow: none;
+}
+body[data-style="matte"] .top-panel,
+body[data-style="matte"] .panel,
+body[data-style="matte"] .bottom-card,
+body[data-style="matte"] .welcome,
+body[data-style="matte"] .optimization-package-list .package-card,
+body[data-style="matte"] .statistics-match,
+body[data-style="matte"] .statistics-hero-card-main {
+  background: var(--tc-surface);
+  border: 1px solid var(--tc-border);
+  border-radius: 7px;
+  box-shadow: none;
+}
+body[data-style="matte"] .welcome { background-image: none; }
+body[data-style="matte"] .panel,
+body[data-style="matte"] .top-panel { backdrop-filter: none; }
+body[data-style="matte"] .tag,
+body[data-style="matte"] .game-status,
+body[data-style="matte"] .game-path,
+body[data-style="matte"] .optimization-features span,
+body[data-style="matte"] .statistics-hero-stat,
+body[data-style="matte"] .statistics-match-detail-section {
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+/* Liquid Glass: translucent layered surfaces, specular highlights and depth. */
+body[data-style="glass"] {
+  background-image:
+    radial-gradient(ellipse at 12% 4%, color-mix(in srgb, var(--tc-accent) 24%, transparent), transparent 42%),
+    radial-gradient(ellipse at 88% 92%, color-mix(in srgb, var(--tc-accent) 15%, transparent), transparent 38%);
+  background-attachment: fixed;
+}
+body[data-style="glass"] .app {
+  background: color-mix(in srgb, var(--tc-app) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tc-border) 78%, white 22%);
+  border-radius: 24px;
+  box-shadow: 0 24px 70px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.16);
+  backdrop-filter: blur(28px) saturate(155%);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+}
+body[data-style="glass"] .top-panel,
+body[data-style="glass"] .panel,
+body[data-style="glass"] .bottom-card,
+body[data-style="glass"] .welcome,
+body[data-style="glass"] .optimization-package-list .package-card,
+body[data-style="glass"] .statistics-match,
+body[data-style="glass"] .statistics-hero-card-main {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.16), rgba(255,255,255,.035) 42%, rgba(255,255,255,.015)),
+    color-mix(in srgb, var(--tc-surface) 58%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tc-border) 66%, white 34%);
+  border-radius: 17px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.13), inset 0 1px 0 rgba(255,255,255,.24), inset 0 -1px 0 rgba(255,255,255,.045);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+}
+body[data-style="glass"] .welcome {
+  background:
+    linear-gradient(112deg, rgba(255,255,255,.19), rgba(255,255,255,.035) 55%, rgba(255,255,255,.08)),
+    color-mix(in srgb, var(--tc-raised) 55%, transparent);
+}
+body[data-style="glass"] .top-panel::before,
+body[data-style="glass"] .panel::before,
+body[data-style="glass"] .bottom-card::before,
+body[data-style="glass"] .welcome::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(125deg, rgba(255,255,255,.18), transparent 24%, transparent 72%, rgba(255,255,255,.055));
+}
+body[data-style="glass"] .game-status,
+body[data-style="glass"] .game-path,
+body[data-style="glass"] .optimization-features span,
+body[data-style="glass"] .statistics-hero-stat,
+body[data-style="glass"] .statistics-match-detail-section,
+body[data-style="glass"] .statistics-match-details,
+body[data-style="glass"] .statistics-match-detail-chip,
+body[data-style="glass"] .skin-card,
+body[data-style="glass"] .skin-card-media,
+body[data-style="glass"] .skin-installed-row,
+body[data-style="glass"] .settings-about-grid div,
+body[data-style="glass"] .setting-field select,
+body[data-style="glass"] .statistics-connect-row input {
+  background: color-mix(in srgb, var(--tc-raised) 56%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tc-border) 70%, white 30%);
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13);
+  backdrop-filter: blur(15px) saturate(150%);
+  -webkit-backdrop-filter: blur(15px) saturate(150%);
+}
+body[data-style="glass"] .tag {
+  background: color-mix(in srgb, var(--tc-raised) 52%, transparent);
+  border-color: color-mix(in srgb, var(--tc-border) 70%, white 30%);
+  border-radius: 999px;
+}
+body[data-style="glass"] .primary-button,
+body[data-style="glass"] .secondary-button,
+body[data-style="glass"] .launcher-buttons button,
+body[data-style="glass"] .package-actions button {
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 5px 14px rgba(0,0,0,.12);
+}
+body[data-style="glass"] .panel-heading h2,
+body[data-style="glass"] .welcome h1,
+body[data-style="glass"] .logo {
+  text-shadow: 0 1px 18px color-mix(in srgb, var(--tc-accent) 20%, transparent);
+}
+body[data-style="glass"] .statistics-match { overflow: hidden; }
+
+/* Carbon: dark technical material with a visible woven surface. */
+body[data-style="carbon"] .app {
+  background-color: var(--tc-app);
+  background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0 1px, transparent 1px 4px), repeating-linear-gradient(-45deg, rgba(0,0,0,.22) 0 1px, transparent 1px 4px);
+  border: 1px solid color-mix(in srgb, var(--tc-border) 65%, #aeb7c5 35%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 14px 35px rgba(0,0,0,.22);
+}
+body[data-style="carbon"] .top-panel,
+body[data-style="carbon"] .panel,
+body[data-style="carbon"] .bottom-card,
+body[data-style="carbon"] .welcome,
+body[data-style="carbon"] .optimization-package-list .package-card,
+body[data-style="carbon"] .statistics-match,
+body[data-style="carbon"] .statistics-hero-card-main {
+  background-color: var(--tc-surface);
+  background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.045) 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, rgba(0,0,0,.18) 0 1px, transparent 1px 5px), linear-gradient(145deg, color-mix(in srgb, var(--tc-raised) 60%, transparent), var(--tc-surface));
+  border: 1px solid color-mix(in srgb, var(--tc-border) 60%, #aeb7c5 40%);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 7px 18px rgba(0,0,0,.18);
+}
+body[data-style="carbon"] .welcome { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.04) 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, rgba(0,0,0,.16) 0 1px, transparent 1px 5px), linear-gradient(110deg, var(--tc-raised), var(--tc-surface)); }
+body[data-style="carbon"] .tag,
+body[data-style="carbon"] .game-status,
+body[data-style="carbon"] .game-path,
+body[data-style="carbon"] .statistics-hero-stat {
+  border-color: color-mix(in srgb, var(--tc-border) 55%, #aeb7c5 45%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07);
+}
+
+/* Neon: stronger accent edges and controlled glow on interactive surfaces. */
+body[data-style="neon"] .app {
+  border-color: color-mix(in srgb, var(--tc-accent) 48%, var(--tc-border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tc-accent) 13%, transparent), 0 0 34px color-mix(in srgb, var(--tc-accent) 12%, transparent);
+}
+body[data-style="neon"] .top-panel,
+body[data-style="neon"] .panel,
+body[data-style="neon"] .bottom-card,
+body[data-style="neon"] .welcome,
+body[data-style="neon"] .optimization-package-list .package-card,
+body[data-style="neon"] .statistics-match,
+body[data-style="neon"] .statistics-hero-card-main {
+  border-color: color-mix(in srgb, var(--tc-accent) 55%, var(--tc-border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tc-accent) 13%, transparent), 0 0 22px color-mix(in srgb, var(--tc-accent) 16%, transparent), inset 0 1px 0 rgba(255,255,255,.07);
+}
+body[data-style="neon"] .logo span,
+body[data-style="neon"] .panel-heading h2,
+body[data-style="neon"] nav a.active,
+body[data-style="neon"] .statistics-metric strong {
+  color: var(--tc-accent);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--tc-accent) 48%, transparent);
+}
+body[data-style="neon"] .primary-button,
+body[data-style="neon"] nav a.active,
+body[data-style="neon"] .setting-toggle:checked {
+  box-shadow: 0 0 13px color-mix(in srgb, var(--tc-accent) 38%, transparent);
+}
+body[data-style="neon"] .tag,
+body[data-style="neon"] .game-status,
+body[data-style="neon"] .game-path,
+body[data-style="neon"] .statistics-hero-stat {
+  border-color: color-mix(in srgb, var(--tc-accent) 38%, var(--tc-border));
+}
+
+/* High contrast: explicit separation and stronger typography, without changing palette. */
+body[data-style="contrast"] .app { border: 2px solid var(--tc-border); }
+body[data-style="contrast"] .top-panel,
+body[data-style="contrast"] .panel,
+body[data-style="contrast"] .bottom-card,
+body[data-style="contrast"] .welcome,
+body[data-style="contrast"] .optimization-package-list .package-card,
+body[data-style="contrast"] .statistics-match,
+body[data-style="contrast"] .statistics-hero-card-main {
+  border: 2px solid var(--tc-border);
+  box-shadow: none;
+}
+body[data-style="contrast"] .panel-heading h2,
+body[data-style="contrast"] .welcome h1,
+body[data-style="contrast"] .statistics-metric strong,
+body[data-style="contrast"] .hero strong,
+body[data-style="contrast"] .setting-row strong { font-weight: 750; }
+body[data-style="contrast"] .subtitle,
+body[data-style="contrast"] small,
+body[data-style="contrast"] .note,
+body[data-style="contrast"] .statistics-history-subtitle,
+body[data-style="contrast"] footer { color: var(--tc-text); opacity: .82; }
+body[data-style="contrast"] .tag,
+body[data-style="contrast"] .game-status,
+body[data-style="contrast"] .game-path,
+body[data-style="contrast"] .optimization-features span,
+body[data-style="contrast"] .statistics-hero-stat,
+body[data-style="contrast"] .statistics-match-detail-section {
+  border: 2px solid var(--tc-border);
+}
+
+/* Respect reduced-motion and retain a usable glass fallback on older renderers. */
+@media (prefers-reduced-motion: reduce) {
+  body[data-style="neon"] *,
+  body[data-style="glass"] * { transition: none !important; }
+}
+@supports not ((backdrop-filter: blur(1px))) {
+  body[data-style="glass"] .top-panel,
+  body[data-style="glass"] .panel,
+  body[data-style="glass"] .bottom-card,
+  body[data-style="glass"] .welcome {
+    background: color-mix(in srgb, var(--tc-surface) 94%, transparent);
+  }
+}
