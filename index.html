@@ -76,7 +76,56 @@
             <section class="panel launcher-info"><h2>Информация</h2><p>TempestCore использует Steam для запуска Dota 2. Для работы лаунчера Steam должен быть установлен.</p></section>
         </section>
         <section class="launcher-subpage" role="tabpanel" data-launcher-page="settings" hidden>
-            <section class="panel launcher-placeholder"><div class="panel-heading"><h2>Параметры запуска</h2><span class="tag">CONFIG</span></div><p>Здесь появятся режим отображения, разрешение, частота обновления, DirectX / Vulkan, пользовательские параметры и профили запуска.</p></section>
+            <section class="panel launcher-settings-panel">
+                <div class="panel-heading"><div><h2>Параметры отображения</h2><p>Настройки применяются при следующем запуске Dota 2.</p></div><span class="tag">DISPLAY</span></div>
+                <div class="launcher-settings-grid">
+                    <label class="launcher-setting">
+                        <span>Режим отображения</span>
+                        <select id="launcherDisplayMode">
+                            <option value="default">По умолчанию</option>
+                            <option value="windowed">Оконный</option>
+                            <option value="borderless">Безрамочный</option>
+                            <option value="fullscreen">Полноэкранный</option>
+                        </select>
+                        <small>Выбери, как Dota 2 должна открываться на экране.</small>
+                    </label>
+                    <label class="launcher-setting">
+                        <span>Разрешение</span>
+                        <select id="launcherResolution">
+                            <option value="default">Не менять</option>
+                            <option value="1280x720">1280 × 720</option>
+                            <option value="1600x900">1600 × 900</option>
+                            <option value="1920x1080">1920 × 1080</option>
+                            <option value="2560x1440">2560 × 1440</option>
+                            <option value="3840x2160">3840 × 2160</option>
+                        </select>
+                        <small>Выбирай разрешение, поддерживаемое монитором.</small>
+                    </label>
+                    <label class="launcher-setting">
+                        <span>Частота обновления</span>
+                        <select id="launcherRefreshRate">
+                            <option value="default">Не менять</option>
+                            <option value="60">60 Гц</option>
+                            <option value="75">75 Гц</option>
+                            <option value="90">90 Гц</option>
+                            <option value="120">120 Гц</option>
+                            <option value="144">144 Гц</option>
+                            <option value="165">165 Гц</option>
+                            <option value="240">240 Гц</option>
+                        </select>
+                        <small>Указывай только частоту, доступную для выбранного разрешения.</small>
+                    </label>
+                    <label class="launcher-setting">
+                        <span>Графический API</span>
+                        <select id="launcherRenderer">
+                            <option value="dx11">DirectX 11</option>
+                            <option value="vulkan">Vulkan</option>
+                        </select>
+                        <small>Если Vulkan работает нестабильно, вернись на DirectX 11.</small>
+                    </label>
+                </div>
+                <p class="launcher-settings-status" id="launcherSettingsStatus" role="status" aria-live="polite">Параметры сохраняются автоматически.</p>
+            </section>
         </section>
         <section class="launcher-subpage" role="tabpanel" data-launcher-page="monitor" hidden>
             <article class="panel system-panel">
