@@ -30,8 +30,9 @@ for (const link of document.querySelectorAll('nav a[data-page]')) {
         const duration = 360;
         const distance = Math.ceil(current.getBoundingClientRect().width + 32);
         const easing = 'cubic-bezier(.65, 0, .35, 1)';
-        const reduceMotion = document.body.classList.contains('reduced-motion')
-            || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // Only the in-app accessibility setting disables page transitions.
+        // OS-level reduced-motion preferences must not silently disable the requested UI animation.
+        const reduceMotion = document.body.classList.contains('reduced-motion');
 
         pageTransitionRunning = true;
 
