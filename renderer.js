@@ -1352,7 +1352,7 @@ readSettings();
 
 // Lightweight pointer lighting for actual widget surfaces (never parent bars around buttons).
 const INTERACTIVE_WIDGET_SELECTOR = [
-    '.panel', '.welcome', '.bottom-card', '.game-status', '.stat',
+    '.panel', '.welcome', '.bottom-card', '.game-status',
     '.hero-placeholder', '.optimization-features span', '.package-card',
     '.statistics-metric', '.statistics-hero-stat', '.statistics-match',
     '.statistics-match-detail-section', '.skin-card', '.skin-installed-row',
@@ -1387,7 +1387,7 @@ function animatePointerGlow() {
 document.addEventListener('pointermove', event => {
     if (document.body.classList.contains('interactive-effects-off') || event.pointerType === 'touch') return;
     const target = event.target instanceof Element
-        ? (event.target.closest('.system-panel .stat') || event.target.closest(INTERACTIVE_WIDGET_SELECTOR))
+        ? event.target.closest(INTERACTIVE_WIDGET_SELECTOR)
         : null;
     if (!target) return;
     target.classList.add('tc-pointer-widget');
