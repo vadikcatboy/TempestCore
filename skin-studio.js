@@ -260,7 +260,7 @@ function createSkinStudio(deps) {
 
     async function loadCatalog(force) {
         if (!force && cachedCatalog) return cachedCatalog;
-        if (!force && catalogPromise) return catalogPromise;
+        if (catalogPromise) return catalogPromise;
         catalogPromise = (async () => {
             try {
                 const results = await Promise.all([
@@ -326,7 +326,7 @@ function createSkinStudio(deps) {
         const seen = new Set();
         for (const file of record.files) {
             if (!isPlainObject(file) || typeof file.fileName !== 'string' ||
-                !new RegExp('^pak' + record.slot + '_(?:dir|[0-9]{3})\\\\.vpk$', 'i').test(file.fileName) ||
+                !new RegExp('^pak' + record.slot + '_(?:dir|[0-9]{3})\\.vpk$', 'i').test(file.fileName) ||
                 seen.has(file.fileName.toLowerCase()) || typeof file.sha256 !== 'string' ||
                 !/^[a-f0-9]{64}$/i.test(file.sha256)) throw new Error('Список файлов установленного мода повреждён.');
             seen.add(file.fileName.toLowerCase());
@@ -631,6 +631,7 @@ function createSkinStudio(deps) {
         let journal = null;
         let movedFiles = [];
         let target = null;
+        let installedRecord = null;
         let transactionCommitted = false;
         try {
             const selection = await getMod(modId, styleIndex);
@@ -730,6 +731,7 @@ function createSkinStudio(deps) {
                 installedAt: new Date().toISOString(),
                 files: installFiles.map(file => ({ fileName: file.fileName, sha256: file.sha256 }))
             };
+            installedRecord = record;
             registry.mods[selection.mod.id] = record;
             await writeJsonAtomic(registryPath, registry);
             transactionCommitted = true;
@@ -739,6 +741,11 @@ function createSkinStudio(deps) {
             await fs.promises.rm(journalPath, { force: true }).catch(() => {});
             return { success: true, record };
         } catch (error) {
+            if (transactionCommitted && installedRecord) {
+                if (staging) await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => {});
+                await fs.promises.rm(journalPath, { force: true }).catch(() => {});
+                return { success: true, record: installedRecord, message: 'Мод установлен. Все игровые файлы проверены.' };
+            }
             if (!transactionCommitted && target && movedFiles.length) {
                 const rollbackErrors = [];
                 for (const file of movedFiles.reverse()) {
@@ -778,6 +785,7 @@ function createSkinStudio(deps) {
         let rollbackDirectory = null;
         let journalPath = null;
         const moved = [];
+        let registryCommitted = false;
         try {
             if (typeof modId !== 'string' || !/^[a-f0-9]{24}$/.test(modId)) throw new Error('Некорректный идентификатор установленного мода.');
             let dotaPath = getDotaPath();
@@ -830,12 +838,18 @@ function createSkinStudio(deps) {
             }
             delete registry.mods[modId];
             await writeJsonAtomic(registryPath, registry);
+            registryCommitted = true;
             journal.status = 'committed';
             await writeJsonAtomic(journalPath, journal);
             await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
             await fs.promises.rm(journalPath, { force: true }).catch(() => {});
             return { success: true, removedFiles: operations.map(file => file.fileName), message: 'Мод удалён. Остальные файлы Dota 2 не затронуты.' };
         } catch (error) {
+            if (registryCommitted) {
+                if (rollbackDirectory) await fs.promises.rm(rollbackDirectory, { recursive: true, force: true }).catch(() => {});
+                if (journalPath) await fs.promises.rm(journalPath, { force: true }).catch(() => {});
+                return { success: true, removedFiles: moved.map(file => file.fileName), message: 'Мод удалён. Остальные файлы Dota 2 не затронуты.' };
+            }
             const rollbackErrors = [];
             for (const file of moved.reverse()) {
                 try {
@@ -947,6 +961,19 @@ function createSkinStudio(deps) {
                     const expected = getActiveDotaLanguage() === 'russian' ? resolveInstallDirectory('russian') : null;
                     if (!expected || path.resolve(journal.targetDirectory).toLowerCase() !== path.resolve(expected).toLowerCase()) {
                         throw new Error('Путь журнала Skin Studio не совпадает с папкой игры.');
+                    }
+                    const currentRegistry = await readRegistry();
+                    const installedRecord = typeof journal.modId === 'string' ? currentRegistry.mods[journal.modId] : null;
+                    if (journal.operation === 'install' && installedRecord && installedRecord.transactionId === journal.id) {
+                        await fs.promises.rm(journal.stagingDirectory || '', { recursive: true, force: true }).catch(() => {});
+                        await fs.promises.rm(journal.rollbackDirectory || '', { recursive: true, force: true }).catch(() => {});
+                        await fs.promises.rm(journalPath, { force: true });
+                        continue;
+                    }
+                    if (journal.operation === 'remove' && !installedRecord) {
+                        await fs.promises.rm(journal.rollbackDirectory || '', { recursive: true, force: true }).catch(() => {});
+                        await fs.promises.rm(journalPath, { force: true });
+                        continue;
                     }
                     if (journal.status === 'committed') {
                         await fs.promises.rm(journal.stagingDirectory || '', { recursive: true, force: true }).catch(() => {});
