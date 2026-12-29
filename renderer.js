@@ -11,16 +11,28 @@ function setWidth(id, value) { const el = $(id); if (el) el.style.width = `${Mat
 function errorMessage(error, fallback = 'Произошла ошибка.') { return error && typeof error.message === 'string' && error.message ? error.message : fallback; }
 
 // NAVIGATION
+const navigationPages = [...document.querySelectorAll('.page')];
 for (const link of document.querySelectorAll('nav a[data-page]')) {
     link.addEventListener('click', event => {
         event.preventDefault();
         const pageName = link.dataset.page;
         const target = $(pageName);
         if (!target) return;
-        document.querySelectorAll('.page').forEach(page => page.classList.remove('active-page'));
+
+        const current = document.querySelector('.page.active-page');
+        if (current === target) return;
+
+        const currentIndex = navigationPages.indexOf(current);
+        const targetIndex = navigationPages.indexOf(target);
+        const direction = targetIndex >= currentIndex ? 'forward' : 'backward';
+
+        navigationPages.forEach(page => page.classList.remove('active-page', 'page-transition-forward', 'page-transition-backward'));
         target.classList.add('active-page');
+        target.classList.add(direction === 'forward' ? 'page-transition-forward' : 'page-transition-backward');
+
         document.querySelectorAll('nav a').forEach(item => item.classList.remove('active'));
         link.classList.add('active');
+
         if (pageName === 'optimizer') loadCatalog();
         if (pageName === 'statistics') loadStatistics();
         if (pageName === 'skins') loadSkinStudio();
