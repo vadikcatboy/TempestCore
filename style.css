@@ -2148,7 +2148,6 @@ body[data-style="glass"] .system-panel .stat.tc-pointer-widget:hover {
   padding-right: 10px;
 }
 .top-panel nav,
-.top-panel .logo,
 .window-controls,
 .window-control {
   -webkit-app-region: no-drag;
