@@ -1238,7 +1238,15 @@ function saveSettings() {
 function applySettings() {
     document.body.classList.toggle('compact-ui', appSettings.compact);
     document.body.classList.toggle('reduced-motion', appSettings.reducedMotion);
-    document.body.classList.toggle('interactive-effects-off', !appSettings.interactiveEffects || appSettings.reducedMotion);
+    const interactiveEffectsOff = !appSettings.interactiveEffects || appSettings.reducedMotion;
+    document.body.classList.toggle('interactive-effects-off', interactiveEffectsOff);
+    if (interactiveEffectsOff) {
+        document.querySelectorAll('.tc-pointer-widget').forEach(widget => {
+            widget.classList.remove('tc-pointer-widget');
+            widget.style.removeProperty('--tc-pointer-x');
+            widget.style.removeProperty('--tc-pointer-y');
+        });
+    }
     document.body.dataset.style = appSettings.style;
     document.body.dataset.theme = appSettings.theme;
     const monitor = document.querySelector('.system-panel');
