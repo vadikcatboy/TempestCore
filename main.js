@@ -140,10 +140,26 @@ function registerIpcHandler(channel, handler) {
         return handler(event, ...args);
     });
 }
+registerIpcHandler('window:minimize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    mainWindow.minimize();
+    return true;
+});
+registerIpcHandler('window:close', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    mainWindow.close();
+    return true;
+});
+registerIpcHandler('window:toggleFullscreen', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    mainWindow.setFullScreen(!mainWindow.isFullScreen());
+    return mainWindow.isFullScreen();
+});
+
 function createWindow() {
     mainWindow = new BrowserWindow({
         width: 1400, height: 850, minWidth: 1100, minHeight: 750,
-        title: 'TempestCore', autoHideMenuBar: true, backgroundColor: '#101014',
+        title: 'TempestCore', frame: false, autoHideMenuBar: true, backgroundColor: '#101014',
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false }
     });
     const win = mainWindow;
