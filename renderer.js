@@ -1386,6 +1386,8 @@ function animatePointerGlow() {
 
 document.addEventListener('pointermove', event => {
     if (document.body.classList.contains('interactive-effects-off') || event.pointerType === 'touch') return;
+    // The system-load panel contains narrow progress bars; pointer lighting there causes a distracting moving streak.
+    if (event.target instanceof Element && event.target.closest('.system-panel')) return;
     const target = event.target instanceof Element ? event.target.closest(INTERACTIVE_WIDGET_SELECTOR) : null;
     if (!target) return;
     target.classList.add('tc-pointer-widget');
