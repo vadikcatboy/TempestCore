@@ -15,59 +15,62 @@ const navigationPages = [...document.querySelectorAll('.page')];
 let pageTransitionRunning = false;
 
 for (const link of document.querySelectorAll('nav a[data-page]')) {
-    link.addEventListener('click', event => {
+    link.addEventListener('click', async event => {
         event.preventDefault();
         const pageName = link.dataset.page;
         const target = $(pageName);
         if (!target || pageTransitionRunning) return;
 
         const current = document.querySelector('.page.active-page');
-        if (current === target) return;
+        if (!current || current === target) return;
 
         const currentIndex = navigationPages.indexOf(current);
         const targetIndex = navigationPages.indexOf(target);
         const direction = targetIndex >= currentIndex ? 1 : -1;
-        const duration = 480;
+        const duration = 360;
         const distance = Math.max(70, Math.min(150, window.innerWidth * 0.12));
-        const app = document.querySelector('.app');
+        const easing = 'cubic-bezier(.65, 0, .35, 1)';
+        const reduceMotion = document.body.classList.contains('reduced-motion')
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         pageTransitionRunning = true;
-
-        // Keep the outgoing screen visible while the incoming screen takes its place.
-        const appRect = app.getBoundingClientRect();
-        const currentRect = current.getBoundingClientRect();
-        current.style.position = 'absolute';
-        current.style.top = `${currentRect.top - appRect.top}px`;
-        current.style.left = `${currentRect.left - appRect.left}px`;
-        current.style.width = `${currentRect.width}px`;
-        current.style.zIndex = '2';
-        current.style.pointerEvents = 'none';
-
-        target.classList.add('active-page');
-        target.style.position = 'relative';
-        target.style.zIndex = '1';
-
-        const easing = 'cubic-bezier(.65, 0, .35, 1)';
-        const outgoing = current.animate(
-            [{ transform: 'translateX(0)' }, { transform: `translateX(${-direction * distance}px)` }],
-            { duration, easing, fill: 'both' }
-        );
-        const incoming = target.animate(
-            [{ transform: `translateX(${direction * distance}px)` }, { transform: 'translateX(0)' }],
-            { duration, easing, fill: 'both' }
-        );
 
         document.querySelectorAll('nav a').forEach(item => item.classList.remove('active'));
         link.classList.add('active');
 
-        Promise.all([outgoing.finished, incoming.finished]).catch(() => {}).finally(() => {
+        try {
+            if (!reduceMotion) {
+                // First move the current page completely out. The next page remains display:none.
+                const outgoing = current.animate(
+                    [{ transform: 'translateX(0)' }, { transform: `translateX(${-direction * distance}px)` }],
+                    { duration, easing, fill: 'forwards' }
+                );
+                await outgoing.finished;
+                outgoing.cancel();
+            }
+
+            // Swap pages only after the outgoing page has left the viewport.
             current.classList.remove('active-page');
-            current.style.cssText = '';
-            target.style.cssText = '';
-            outgoing.cancel();
-            incoming.cancel();
+            target.classList.add('active-page');
+
+            if (!reduceMotion) {
+                // The incoming page starts off-screen and moves into the now-empty content area.
+                const incoming = target.animate(
+                    [{ transform: `translateX(${direction * distance}px)` }, { transform: 'translateX(0)' }],
+                    { duration, easing, fill: 'both' }
+                );
+                await incoming.finished;
+                incoming.cancel();
+            }
+        } catch (error) {
+            // If an animation is interrupted, always leave exactly one page visible.
+            current.classList.remove('active-page');
+            target.classList.add('active-page');
+        } finally {
+            current.style.transform = '';
+            target.style.transform = '';
             pageTransitionRunning = false;
-        });
+        }
 
         if (pageName === 'optimizer') loadCatalog();
         if (pageName === 'statistics') loadStatistics();
