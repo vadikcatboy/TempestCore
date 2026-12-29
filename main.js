@@ -1777,7 +1777,7 @@ function setSteamLaunchOptionsInVdf(source, value) {
         const close = tokens[app.close];
         return source.slice(0, close.start) + '\n\t\t\t\t"LaunchOptions" "' + escaped + '"\n\t\t\t' + source.slice(close.start);
     }
-    const apps = findVdfNode(tokens, [...DOTA_LAUNCH_OPTIONS_PATH.slice(0, -1), 'apps']);
+    const apps = findVdfNode(tokens, DOTA_LAUNCH_OPTIONS_PATH.slice(0, -1));
     if (apps?.kind !== 'object') throw new Error('В localconfig.vdf не найдена секция Steam → apps. Файл не изменён.');
     const close = tokens[apps.close];
     return source.slice(0, close.start) + '\n\t\t\t"570"\n\t\t\t{\n\t\t\t\t"LaunchOptions" "' + escaped + '"\n\t\t\t}\n\t\t' + source.slice(close.start);
