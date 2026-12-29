@@ -1,6 +1,6 @@
 {
   "name": "tempestcore",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "TempestCore - Dota 2 Companion",
   "main": "main.js",
   "scripts": {
