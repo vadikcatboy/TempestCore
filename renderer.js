@@ -376,7 +376,12 @@ const findDotaButton = $('findDota'); if (findDotaButton) findDotaButton.addEven
 const launchDotaButton = $('launchDota');
 if (launchDotaButton) launchDotaButton.addEventListener('click', async () => {
     launchDotaButton.disabled = true; launchDotaButton.textContent = 'Запуск...'; setLauncherStatus('Отправляем запрос на запуск через Steam...');
-    try { const result = await window.tempest.launchDota(); setLauncherStatus(result?.message || (result?.success ? 'Запуск отправлен в Steam.' : 'Не удалось запустить игру.'), result?.success === true); }
+    try { const result = await window.tempest.launchDota({
+        displayMode: appSettings.launcherDisplayMode,
+        resolution: appSettings.launcherResolution,
+        refreshRate: appSettings.launcherRefreshRate,
+        renderer: appSettings.launcherRenderer
+    }); setLauncherStatus(result?.message || (result?.success ? 'Запуск отправлен в Steam.' : 'Не удалось запустить игру.'), result?.success === true); }
     catch (error) { console.error('Ошибка запуска Dota 2:', error); setLauncherStatus(`Ошибка запуска: ${errorMessage(error)}`); }
     finally { launchDotaButton.disabled = false; launchDotaButton.textContent = 'Запустить игру'; }
 });
@@ -1274,7 +1279,7 @@ $('skinInstalledList')?.addEventListener('click', async event => {
 
 // SETTINGS
 const SETTINGS_KEY = 'tempestcore.settings.v1';
-const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorEnabled: true, monitorInterval: 2000, style: 'normal', theme: 'system' });
+const DEFAULT_SETTINGS = Object.freeze({ compact: false, reducedMotion: false, interactiveEffects: true, monitorEnabled: true, monitorInterval: 2000, style: 'normal', theme: 'system', launcherDisplayMode: 'default', launcherResolution: 'default', launcherRefreshRate: 'default', launcherRenderer: 'dx11' });
 let appSettings = { ...DEFAULT_SETTINGS };
 function readSettings() {
     try {
@@ -1287,7 +1292,11 @@ function readSettings() {
                 monitorEnabled: saved.monitorEnabled !== false,
                 monitorInterval: [2000, 5000, 10000].includes(Number(saved.monitorInterval)) ? Number(saved.monitorInterval) : DEFAULT_SETTINGS.monitorInterval,
                 style: ['normal', 'matte', 'glass', 'carbon', 'neon', 'contrast'].includes(saved.style) ? saved.style : DEFAULT_SETTINGS.style,
-                theme: ['system', 'dark', 'light', 'navy', 'blue', 'sky', 'darkred', 'red', 'pink'].includes(saved.theme) ? saved.theme : DEFAULT_SETTINGS.theme
+                theme: ['system', 'dark', 'light', 'navy', 'blue', 'sky', 'darkred', 'red', 'pink'].includes(saved.theme) ? saved.theme : DEFAULT_SETTINGS.theme,
+                launcherDisplayMode: ['default', 'windowed', 'borderless', 'fullscreen'].includes(saved.launcherDisplayMode) ? saved.launcherDisplayMode : DEFAULT_SETTINGS.launcherDisplayMode,
+                launcherResolution: ['default', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160'].includes(saved.launcherResolution) ? saved.launcherResolution : DEFAULT_SETTINGS.launcherResolution,
+                launcherRefreshRate: ['default', '60', '75', '90', '120', '144', '165', '240'].includes(String(saved.launcherRefreshRate)) ? String(saved.launcherRefreshRate) : DEFAULT_SETTINGS.launcherRefreshRate,
+                launcherRenderer: ['dx11', 'vulkan'].includes(saved.launcherRenderer) ? saved.launcherRenderer : DEFAULT_SETTINGS.launcherRenderer
             };
         }
     } catch (error) { console.warn('Не удалось прочитать настройки:', error); }
@@ -1346,6 +1355,10 @@ function applySettings() {
     if ($('settingMonitorInterval')) $('settingMonitorInterval').value = String(appSettings.monitorInterval);
     if ($('settingStyle')) $('settingStyle').value = appSettings.style;
     if ($('settingTheme')) $('settingTheme').value = appSettings.theme;
+    if ($('launcherDisplayMode')) $('launcherDisplayMode').value = appSettings.launcherDisplayMode;
+    if ($('launcherResolution')) $('launcherResolution').value = appSettings.launcherResolution;
+    if ($('launcherRefreshRate')) $('launcherRefreshRate').value = appSettings.launcherRefreshRate;
+    if ($('launcherRenderer')) $('launcherRenderer').value = appSettings.launcherRenderer;
 }
 function loadSettings() {
     applySettings();
@@ -1365,6 +1378,17 @@ bindSetting('settingMonitorEnabled', 'monitorEnabled', input => input.checked);
 bindSetting('settingMonitorInterval', 'monitorInterval', input => Number(input.value));
 bindSetting('settingStyle', 'style', input => input.value);
 bindSetting('settingTheme', 'theme', input => input.value);
+function bindLauncherSetting(id, key) {
+    $(id)?.addEventListener('change', event => {
+        appSettings[key] = event.target.value;
+        saveSettings();
+        setText('launcherSettingsStatus', 'Настройки сохранены. Они будут применены при следующем запуске Dota 2.');
+    });
+}
+bindLauncherSetting('launcherDisplayMode', 'launcherDisplayMode');
+bindLauncherSetting('launcherResolution', 'launcherResolution');
+bindLauncherSetting('launcherRefreshRate', 'launcherRefreshRate');
+bindLauncherSetting('launcherRenderer', 'launcherRenderer');
 $('resetSettings')?.addEventListener('click', () => {
     appSettings = { ...DEFAULT_SETTINGS };
     applySettings();
