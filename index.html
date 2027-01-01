@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:;">
+  <title>TempestCore</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <button class="settings-button" id="settingsButton"><span class="settings-icon">⚙</span> Settings</button>
+      <nav class="navigation" aria-label="Основная навигация">
+        <button class="nav-item active" data-page="home">Главная</button>
+        <button class="nav-item" data-page="builds">Сборки</button>
+        <button class="nav-item" data-page="balagan">Балаган</button>
+        <button class="nav-item" data-page="optimization">Оптимизация</button>
+        <button class="nav-item" data-page="items">Предметы</button>
+        <button class="nav-item" data-page="heroes">Персонажи</button>
+      </nav>
+    </header>
+    <main class="content">
+      <section class="home-page" id="homePage">
+        <div class="section-heading">
+          <div><p class="eyebrow">DOTA 2 / CURRENT PATCH</p><h1>Рекомендации героев патча</h1></div>
+          <span class="patch-label" id="patchLabel">МЕТА ПАТЧА</span>
+        </div>
+        <div class="hero-grid" id="heroGrid">
+          <article class="empty-state">
+            <div class="empty-mark">TC</div>
+            <h2>Мета появится здесь</h2>
+            <p>Здесь будут герои с самым высоким винрейтом в текущем патче.</p>
+          </article>
+        </div>
+      </section>
+      <section class="placeholder-page hidden" id="placeholderPage">
+        <p class="eyebrow">TEMPESTCORE MODULE</p>
+        <h1 id="placeholderTitle">Раздел</h1>
+        <p id="placeholderDescription">Этот раздел будет добавлен позже.</p>
+      </section>
+    </main>
+    <footer class="bottom-bar">
+      <span class="version">TEMPESTCORE <strong id="versionText">1.0.0</strong></span>
+      <button class="start-button" id="startButton"><span class="start-indicator"></span> СТАРТ</button>
+    </footer>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>
