@@ -1,0 +1,16 @@
+{
+  "name": "tempestcore",
+  "version": "1.0.0",
+  "description": "Dota 2 companion platform",
+  "main": "main.js",
+  "scripts": { "start": "electron .", "build": "electron-builder" },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "com.tempestcore.app",
+    "productName": "TempestCore",
+    "directories": { "output": "dist" },
+    "files": ["index.html", "style.css", "renderer.js", "main.js", "preload.js", "package.json"],
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}
